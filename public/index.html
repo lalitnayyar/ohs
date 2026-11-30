@@ -105,6 +105,13 @@ input[aria-invalid="true"] { border-color: var(--bad); background: var(--bad-sof
 .picked { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; display: grid; gap: 14px; }
 .picked-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
 .picked-name { font: 700 18px var(--font-display); }
+.onfile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
+.onfile-title { font: 500 11.5px var(--font-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.onfile dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+.onfile dt { color: var(--muted); }
+.onfile dd { margin: 0; font-family: var(--font-mono); font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; word-break: break-all; }
+.askbox { display: grid; gap: 10px; }
+.ask { margin: 0; font-weight: 600; font-size: 15px; }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .toolbar .search { flex: 1 1 240px; min-width: 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
@@ -167,6 +174,7 @@ dialog .panel { padding: 20px; }
             <dt>Numbers added on this site</dt><dd id="kAdded">–</dd>
             <dt>New registrations</dt><dd id="kReg">–</dd>
             <dt>Numbers to double-check</dt><dd id="kCheck">–</dd>
+            <dt>Confirmed or updated by participants</dt><dd id="kConf">–</dd>
           </dl>
           <div class="actions">
             <button class="btn btn-primary" type="button" data-go="update">Add my number</button>
@@ -191,32 +199,48 @@ dialog .panel { padding: 20px; }
       </div>
       <div id="picked" class="picked" hidden>
         <div class="picked-head"><span class="picked-name" id="pName"></span><span id="pStatus"></span></div>
-        <div id="pInfo" class="hint"></div>
-        <form id="updForm" novalidate>
+        <div class="onfile">
+          <span class="onfile-title">Details on file</span>
+          <dl>
+            <dt>Mobile</dt><dd id="pPhone"></dd>
+            <dt>Email</dt><dd id="pEmail"></dd>
+          </dl>
+        </div>
+        <div id="pAskBox" class="askbox">
+          <p class="ask" id="pAsk">Are these details correct?</p>
+          <div class="actions">
+            <button class="btn btn-primary" id="confirmBtn" type="button">Yes, these are correct</button>
+            <button class="btn btn-ghost" id="editBtn" type="button">Update my details</button>
+          </div>
+        </div>
+        <form id="updForm" novalidate hidden>
+          <p class="ask" id="formAsk"></p>
           <div class="row2">
             <div class="field" id="uPhoneField">
               <label for="uPhone" id="uPhoneLabel">Mobile number</label>
               <input type="tel" id="uPhone" autocomplete="tel" inputmode="tel" placeholder="05X XXX XXXX" maxlength="20">
+              <span class="hint" id="uPhoneHint"></span>
               <div class="err" id="euPhone"></div>
             </div>
             <div class="field">
-              <label for="uEmail">Email <span class="opt">(optional)</span></label>
+              <label for="uEmail" id="uEmailLabel">Email <span class="opt">(optional)</span></label>
               <input type="email" id="uEmail" autocomplete="email" placeholder="name@example.com" maxlength="160">
+              <span class="hint" id="uEmailHint"></span>
               <div class="err" id="euEmail"></div>
             </div>
           </div>
           <div class="field" id="uConfirmField" hidden>
-            <label for="uConfirm">Last 4 digits of the number already on file</label>
+            <label for="uConfirm">Last 4 digits of the mobile number on file</label>
             <input type="text" id="uConfirm" inputmode="numeric" maxlength="4" placeholder="e.g. 4567" style="max-width:160px">
-            <span class="hint">This stops other people from changing your details.</span>
+            <span class="hint">Needed to change details already on file, so nobody else can change yours.</span>
             <div class="err" id="euConfirm"></div>
           </div>
           <div class="actions">
             <button class="btn btn-primary" id="updBtn" type="submit">Save my details</button>
-            <button class="btn-link" id="changePhone" type="button" hidden>Change my mobile number</button>
-            <button class="btn btn-ghost" id="updCancel" type="button">Choose a different name</button>
+            <button class="btn btn-ghost" id="editCancelBtn" type="button" hidden>Cancel</button>
           </div>
         </form>
+        <div><button class="btn-link" id="updCancel" type="button">Not you? Choose a different name</button></div>
       </div>
       <div id="updResult" aria-live="polite"></div>
       <p class="footnote">Not on the list? Use <button class="btn-link" type="button" data-go="register">New registration</button>.</p>
@@ -376,7 +400,8 @@ dialog .panel { padding: 20px; }
     $("kList").textContent = s.onList; $("kAdded").textContent = s.added; $("kReg").textContent = s.registered; $("kCheck").textContent = s.check;
     const ul = $("recent"); ul.textContent = "";
     if (!s.recent.length) ul.append(el("li", null, el("span", { class: "dash" }, "No updates yet. Numbers people add will show here.")));
-    const verb = { updated: " added details", registered: " registered", edited: " was edited by an organiser", removed: " was removed by an organiser" };
+    const verb = { updated: " updated details", confirmed: " confirmed details", registered: " registered", edited: " was edited by an organiser", removed: " was removed by an organiser" };
+    $("kConf").textContent = s.confirmed ?? 0;
     for (const r of s.recent) ul.append(el("li", null, el("span", null, r.name + (verb[r.type] || "")), el("span", null, ago(r.at))));
   }
 
@@ -407,30 +432,62 @@ dialog .panel { padding: 20px; }
   });
   const current = () => S.people.find((p) => p.id === S.picked);
   function pick(id) {
-    S.picked = id; S.changing = false;
+    S.picked = id; S.editing = false;
     $("findResults").textContent = ""; $("updResult").textContent = "";
     $("uPhone").value = ""; $("uEmail").value = ""; $("uConfirm").value = ""; setErr({}, "u");
     renderPicked(); $("picked").hidden = false;
-    const p = current(); (p.status === "done" ? $("uEmail") : $("uPhone")).focus();
+    const p = current(); (p.status === "done" ? $("confirmBtn") : $("uPhone")).focus();
     $("picked").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  const complete = (p) => p.status === "done";
+  function needLast4() {
+    const p = current(); if (!p || S.admin || !complete(p)) return false;
+    return !!$("uPhone").value.trim() || (!!$("uEmail").value.trim() && !!p.email);
   }
   function renderPicked() {
     const p = current(); if (!p) { $("picked").hidden = true; S.picked = null; return; }
     $("pName").textContent = p.name;
     $("pStatus").textContent = ""; $("pStatus").append(el("span", { class: "pill " + p.status }, LABEL[p.status]));
-    const info = [];
-    if (p.status === "done") info.push("A mobile number ending " + p.phoneLast4 + " is already on file. You can add an email.");
-    else if (p.status === "check") info.push("The number on file looks incomplete. Please enter your full mobile number.");
-    else info.push("No mobile number on file yet.");
-    if (p.email) info.push("Email on file: " + p.email + ".");
-    $("pInfo").textContent = info.join(" ");
-    const hasPhone = p.status === "done";
-    $("uPhoneField").hidden = hasPhone && !S.changing;
-    $("uPhoneLabel").textContent = hasPhone ? "New mobile number" : "Mobile number";
-    $("changePhone").hidden = !hasPhone || S.changing;
-    $("uConfirmField").hidden = !(hasPhone && (S.changing || p.email)) || S.admin;
+    // details on file
+    const ph = $("pPhone"); ph.textContent = "";
+    if (p.status === "need") ph.append(el("span", { class: "pill need" }, "missing"));
+    else if (p.status === "check") ph.append("••• •• " + p.phoneLast4, el("span", { class: "pill check" }, "incomplete"));
+    else ph.append("••• •• " + p.phoneLast4);
+    const em = $("pEmail"); em.textContent = "";
+    em.append(p.email ? p.email : el("span", { class: "dash" }, "not added (optional)"));
+    if (p.confirmedAt) em.parentElement.querySelector("#pPhone").append(el("span", { class: "pill done" }, "confirmed"));
+    // question or form
+    const editing = !complete(p) || S.editing;
+    $("pAskBox").hidden = editing;
+    $("updForm").hidden = !editing;
+    $("pAsk").textContent = p.email ? "Are these details correct?" : "Is this mobile number correct? You can also add an email.";
+    $("editCancelBtn").hidden = !complete(p);
+    if (complete(p)) {
+      $("formAsk").textContent = "Update only what has changed. Leave a box empty to keep what is on file.";
+      $("uPhoneLabel").textContent = "New mobile number";
+      $("uPhoneHint").textContent = "Leave empty to keep the number ending " + p.phoneLast4 + ".";
+      $("uPhone").placeholder = "05X XXX XXXX";
+    } else {
+      $("formAsk").textContent = p.status === "check" ? "The mobile number on file looks incomplete. Please enter your full number." : "Please add your mobile number. Email is optional.";
+      $("uPhoneLabel").textContent = "Mobile number";
+      $("uPhoneHint").textContent = "";
+    }
+    $("uEmailLabel").textContent = ""; $("uEmailLabel").append(p.email ? "New email " : "Email ", el("span", { class: "opt" }, "(optional)"));
+    $("uEmailHint").textContent = p.email ? "Leave empty to keep " + p.email + "." : "";
+    $("uConfirmField").hidden = !needLast4();
   }
-  $("changePhone").addEventListener("click", () => { S.changing = true; renderPicked(); $("uPhone").focus(); });
+  ["uPhone", "uEmail"].forEach((id) => $(id).addEventListener("input", () => { $("uConfirmField").hidden = !needLast4(); }));
+  $("editBtn").addEventListener("click", () => { S.editing = true; $("updResult").textContent = ""; renderPicked(); $("uPhone").focus(); });
+  $("editCancelBtn").addEventListener("click", () => { S.editing = false; $("uPhone").value = ""; $("uEmail").value = ""; $("uConfirm").value = ""; setErr({}, "u"); renderPicked(); });
+  $("confirmBtn").addEventListener("click", async () => {
+    const p = current(); if (!p || busy) return;
+    busy = true; $("confirmBtn").disabled = true;
+    const r = await api("POST", "/api/participants/" + p.id + "/confirm").catch(() => ({ ok: false, status: 0, data: {} }));
+    busy = false; $("confirmBtn").disabled = false;
+    const out = $("updResult"); out.textContent = "";
+    if (r.ok) { out.append(notice("ok", "Thank you, " + p.name, "Your details are confirmed. Nothing else to do.")); S.picked = null; $("picked").hidden = true; $("fFind").value = ""; refresh(); return; }
+    const m = failMsg(r); if (m) out.append(m); else out.append(notice("bad", "Not confirmed", (r.data.errors && r.data.errors.phone) || "Try again."));
+  });
   $("updCancel").addEventListener("click", () => { S.picked = null; $("picked").hidden = true; $("fFind").value = ""; $("fFind").focus(); renderFinder(); });
 
   const ERRMAP = { u: { phone: ["uPhone", "euPhone"], email: ["uEmail", "euEmail"], confirmLast4: ["uConfirm", "euConfirm"] }, f: { name: ["fName", "eName"], phone: ["fPhone", "ePhone"], email: ["fEmail", "eEmail"] }, x: { name: ["xName", "exName"], phone: ["xPhone", "exPhone"], email: ["xEmail", "exEmail"] } };
@@ -447,12 +504,13 @@ dialog .panel { padding: 20px; }
   $("updForm").addEventListener("submit", async (ev) => {
     ev.preventDefault(); const p = current(); if (!p || busy) return;
     const out = $("updResult"); out.textContent = "";
-    const phoneShown = !$("uPhoneField").hidden;
-    const phone = phoneShown ? $("uPhone").value.trim() : "", email = $("uEmail").value.trim(), confirmLast4 = $("uConfirm").value.trim();
+    const phone = $("uPhone").value.trim(), email = $("uEmail").value.trim(), confirmLast4 = $("uConfirm").value.trim();
     const e = {};
-    if (phoneShown) { if (!phone && p.status !== "done") e.phone = "Enter your mobile number."; else if (phone && !phoneOk(phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567."; }
+    if (!phone && !complete(p)) e.phone = "Enter your mobile number.";
+    else if (phone && !phoneOk(phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567.";
     if (email && !validEmail(email)) e.email = "Enter a valid email, or leave it empty.";
-    if (!phone && !email) e.email = e.email || (p.status === "done" ? "Enter an email to add, or choose a different name." : "");
+    if (complete(p) && !phone && !email) e.phone = "Enter a new mobile number or email, or tap Cancel.";
+    if (needLast4() && !/^\d{4}$/.test(confirmLast4)) e.confirmLast4 = "Enter the last 4 digits of the mobile number on file.";
     setErr(e, "u"); if (Object.keys(e).some((k) => e[k])) return;
     busy = true; $("updBtn").disabled = true; $("updBtn").textContent = "Saving…";
     const r = await api("POST", "/api/participants/" + p.id + "/contact", { phone, email, confirmLast4 }).catch(() => ({ ok: false, status: 0, data: {} }));

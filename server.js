@@ -102,7 +102,7 @@ function dupMessages(hit) {
 const mask4 = (p) => (p.phone ? normPhone(p.phone).slice(-4) : "");
 const maskEmail = (e) => { if (!e) return ""; const [u, d] = e.split("@"); return (u ? u[0] : "") + "•••@" + (d || ""); };
 function publicView(p) {
-  return { id: p.id, no: p.no, name: p.name, status: status(p), phoneLast4: mask4(p), email: maskEmail(p.email), source: p.source, updatedAt: p.updatedAt };
+  return { id: p.id, no: p.no, name: p.name, status: status(p), phoneLast4: mask4(p), email: maskEmail(p.email), source: p.source, updatedAt: p.updatedAt, confirmedAt: p.confirmedAt || 0 };
 }
 function adminView(p) {
   return { ...publicView(p), phone: p.phone, email: p.email, createdAt: p.createdAt, updatedBy: p.updatedBy };
@@ -123,6 +123,7 @@ function stats() {
     email: all.filter((p) => p.email).length, fromList, added: done - fromList,
     registered: all.filter((p) => p.source === "registered").length, onList: all.filter((p) => p.source === "list").length,
     duplicates: dupIds.size, recent,
+    confirmed: all.filter((p) => p.confirmedAt).length,
   };
 }
 
@@ -221,7 +222,21 @@ async function api(req, res, url) {
     if (phone) { if (person.source === "list" && !hasValidPhone) person.phoneAddedLater = true; person.phone = phoneStore(phone); }
     if (email) person.email = normEmail(email);
     person.updatedAt = Date.now(); person.updatedBy = admin ? "organiser" : "participant";
+    if (!admin) person.confirmedAt = person.updatedAt;
     addLog("updated", person, person.updatedBy);
+    await save();
+    return send(res, 200, { person: admin ? adminView(person) : publicView(person) });
+  }
+
+  // participant confirms the details on file are correct
+  mm = p.match(/^\/api\/participants\/([0-9a-f-]{36})\/confirm$/);
+  if (m === "POST" && mm) {
+    if (!admin && limited(ip, "write", 20, 10 * 60000)) return send(res, 429, { error: "Too many changes from this connection. Wait a few minutes." });
+    const person = db.people.find((x) => x.id === mm[1]);
+    if (!person) return send(res, 404, { error: "This name is no longer on the list. Refresh the page." });
+    if (status(person) !== "done") return send(res, 400, { errors: { phone: "Please add your mobile number first." } });
+    person.confirmedAt = Date.now();
+    addLog("confirmed", person, "participant");
     await save();
     return send(res, 200, { person: admin ? adminView(person) : publicView(person) });
   }
@@ -242,7 +257,7 @@ async function api(req, res, url) {
     if (hit.name && hit.name.source === "list") dup.name = "This name is already on the list. Use “Add my number” instead.";
     if (Object.keys(dup).length) return send(res, 409, { errors: dup });
     const person = { id: crypto.randomUUID(), no: Math.max(0, ...db.people.map((x) => x.no || 0)) + 1, name, phone: phoneStore(phone), email: normEmail(email),
-      source: "registered", createdAt: Date.now(), updatedAt: Date.now(), updatedBy: admin ? "organiser" : "participant" };
+      source: "registered", createdAt: Date.now(), updatedAt: Date.now(), updatedBy: admin ? "organiser" : "participant", confirmedAt: admin ? 0 : Date.now() };
     db.people.push(person);
     addLog("registered", person, person.updatedBy);
     await save();
