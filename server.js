@@ -340,7 +340,8 @@ async function api(req, res, url) {
   // Plain-text list in the style of the WhatsApp message. Real numbers, so organisers only.
   if (m === "GET" && p === "/api/report.txt") {
     if (!admin) return send(res, 401, { error: "Sign in as organiser to get the text list." });
-    const intl = (ph) => { const d = normPhone(ph); if (!d) return ""; return d.length === 9 ? `+971 ${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}` : `+971 ${d}`; };
+    // one unbroken number (e.g. +971581588266) so phones detect it as a tappable number
+    const intl = (ph) => { const d = normPhone(ph); return d ? `+971${d}` : ""; };
     const list = [...db.people].sort((a, b) => a.no - b.no)
       .filter((x) => { const f = url.searchParams.get("filter"); return f === "missing" ? status(x) !== "done" : f === "done" ? status(x) === "done" : true; });
     // "1. Name – +971 .." with no padding, so WhatsApp shows it as a numbered list
