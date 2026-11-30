@@ -1,0 +1,9 @@
+.git
+.env
+data
+seed
+backups
+*.md
+manage.sh
+Caddyfile
+docker-compose.yml

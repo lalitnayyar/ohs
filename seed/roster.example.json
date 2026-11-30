@@ -1,0 +1,6 @@
+{
+  "people": [
+    { "no": 1, "name": "Example Person One", "phone": "" },
+    { "no": 2, "name": "Example Person Two", "phone": "0501234567" }
+  ]
+}

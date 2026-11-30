@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Occupational Health Screening</title>
+<meta name="description" content="Register for the Occupational Health Screening at RTA, or add your mobile number.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230b7a6e'/%3E%3Cpath d='M12 6v12M6 12h12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f3f6f5; --surface: #ffffff; --surface-2: #e9efed; --ink: #0f2a2a; --muted: #546b69; --line: #d3dedb;
+  --accent: #0b7a6e; --accent-ink: #ffffff; --accent-soft: #d8efeb;
+  --ok: #17803d; --ok-soft: #dcf3e3; --warn: #a4570a; --warn-soft: #fbecd9; --bad: #b3261e; --bad-soft: #fbe1df;
+  --font-display: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0c1615; --surface: #13201f; --surface-2: #1a2a29; --ink: #e3eeec; --muted: #94aaa7; --line: #2a3d3b;
+  --accent: #3cc2b1; --accent-ink: #062120; --accent-soft: #143a36;
+  --ok: #5fd38a; --ok-soft: #13311f; --warn: #f0a85a; --warn-soft: #3a2812; --bad: #ff8a80; --bad-soft: #3d1715;
+  color-scheme: dark; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+[hidden] { display: none !important; }
+.wrap { max-width: 920px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right)) 56px max(16px, env(safe-area-inset-left)); display: grid; gap: 22px; }
+header { display: grid; gap: 6px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+.eyebrow svg { width: 16px; height: 16px; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(26px, 5vw, 36px); line-height: 1.12; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.lede { color: var(--muted); margin: 0; max-width: 62ch; }
+.chip { font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--muted); justify-self: start; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--surface-2); overflow-x: auto; }
+.tab { flex: 1 0 auto; appearance: none; border: 0; background: transparent; font: 600 14px var(--font-body); color: var(--muted); padding: 14px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--ink); background: var(--surface); border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.panel { padding: 24px; display: grid; gap: 18px; }
+@media (max-width: 520px) { .panel { padding: 18px 16px; } }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 19px; margin: 0; }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 15px; margin: 0; }
+.sub { color: var(--muted); margin: -10px 0 0; font-size: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 680px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 2px; background: var(--bg); }
+.tile .k { font: 500 11.5px var(--font-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.tile .v { font: 800 30px var(--font-display); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.tile .s { font-size: 12.5px; color: var(--muted); }
+.tile.miss .v { color: var(--warn); } .tile.good .v { color: var(--ok); }
+.meter { display: grid; gap: 8px; }
+.meter-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.meter-top b { font-family: var(--font-mono); font-weight: 500; }
+.bar { height: 12px; border-radius: 999px; background: var(--surface-2); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; transition: width .4s ease; }
+.bar .b1 { background: var(--accent); } .bar .b2 { background: var(--ok); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 680px) { .split { grid-template-columns: 1fr; } }
+.box { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 14px; margin: 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--font-mono); text-align: right; }
+.mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.mini li { display: flex; justify-content: space-between; gap: 10px; }
+.mini li span:last-child { color: var(--muted); font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
+form { display: grid; gap: 16px; }
+.field { display: grid; gap: 6px; }
+label { font-weight: 600; font-size: 14px; }
+.opt { font-weight: 400; color: var(--muted); }
+.hint { font-size: 12.5px; color: var(--muted); }
+input[type=text], input[type=tel], input[type=email], input[type=search], input[type=password] {
+  width: 100%; font: 400 16px var(--font-body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; }
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+input[aria-invalid="true"] { border-color: var(--bad); background: var(--bad-soft); }
+.err { color: var(--bad); font-size: 13px; } .err:empty { display: none; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 600px) { .row2 { grid-template-columns: 1fr; } }
+.btn { appearance: none; border: 1px solid transparent; border-radius: 9px; font: 600 15px var(--font-body); padding: 11px 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-primary:disabled { opacity: .55; cursor: not-allowed; }
+.btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--line); font-size: 13.5px; padding: 8px 12px; }
+.btn-danger { background: transparent; color: var(--bad); border-color: var(--line); font-size: 12.5px; padding: 5px 10px; }
+.btn-link { background: none; border: 0; color: var(--accent); font: 500 13.5px var(--font-body); padding: 0; cursor: pointer; text-decoration: underline; }
+.btn:focus-visible, .btn-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.notice { border-radius: 10px; padding: 12px 14px; font-size: 14px; border: 1px solid var(--line); display: grid; gap: 4px; }
+.notice strong { font-weight: 600; }
+.notice.ok { background: var(--ok-soft); border-color: transparent; } .notice.ok strong { color: var(--ok); }
+.notice.warn { background: var(--warn-soft); border-color: transparent; } .notice.warn strong { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: transparent; } .notice.bad strong { color: var(--bad); }
+.notice.info { background: var(--surface-2); }
+.finder { display: grid; gap: 8px; }
+.results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.results:empty { display: none; }
+.results li + li { border-top: 1px solid var(--line); }
+.results button { width: 100%; appearance: none; border: 0; background: var(--surface); color: var(--ink); text-align: left; padding: 12px 14px; font: 500 15px var(--font-body); cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.results button:hover, .results button:focus-visible { background: var(--accent-soft); outline: none; }
+.results .no { font: 400 12px var(--font-mono); color: var(--muted); margin-right: 8px; }
+.pill { font: 500 11.5px var(--font-mono); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.pill.need { background: var(--warn-soft); color: var(--warn); } .pill.done { background: var(--ok-soft); color: var(--ok); } .pill.check { background: var(--bad-soft); color: var(--bad); }
+.picked { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; display: grid; gap: 14px; }
+.picked-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+.picked-name { font: 700 18px var(--font-display); }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.toolbar .search { flex: 1 1 240px; min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button { appearance: none; border: 0; background: var(--surface); color: var(--muted); font: 500 13px var(--font-body); padding: 8px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 11.5px var(--font-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+td.num, td.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+td.num { color: var(--muted); } td.email { word-break: break-all; } td.src { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+td.act { white-space: nowrap; } td.act .btn + .btn { margin-left: 6px; }
+.dash { color: var(--muted); }
+mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+.empty { text-align: center; color: var(--muted); padding: 36px 16px; }
+.footnote { font-size: 12.5px; color: var(--muted); }
+footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--surface); color: var(--ink); width: min(520px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+dialog .panel { padding: 20px; }
+@media (prefers-reduced-motion: no-preference) { .notice, .picked { animation: rise .2s ease-out; } @keyframes rise { from { transform: translateY(4px); opacity: .6; } to { transform: none; opacity: 1; } } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Participant registration</div>
+    <h1>Occupational Health Screening at RTA</h1>
+    <p class="lede">Find your name and add your mobile number, or register if you are not on the list yet. Each name, mobile number and email can be used only once.</p>
+    <span class="chip" id="statSync">Loading…</span>
+  </header>
+
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-view="dashboard" aria-selected="true">Dashboard</button>
+      <button class="tab" role="tab" data-view="update" aria-selected="false">Add my number</button>
+      <button class="tab" role="tab" data-view="register" aria-selected="false">New registration</button>
+      <button class="tab" role="tab" data-view="list" aria-selected="false">Participant list</button>
+    </div>
+
+    <section class="panel" data-panel="dashboard" role="tabpanel">
+      <div class="tiles">
+        <div class="tile"><span class="k">Participants</span><span class="v" id="tTotal">–</span><span class="s" id="tTotalS">&nbsp;</span></div>
+        <div class="tile good"><span class="k">Mobile on file</span><span class="v" id="tPhone">–</span><span class="s" id="tPhoneS">&nbsp;</span></div>
+        <div class="tile miss"><span class="k">Missing mobile</span><span class="v" id="tMissing">–</span><span class="s">need to add a number</span></div>
+        <div class="tile"><span class="k">Email on file</span><span class="v" id="tEmail">–</span><span class="s">optional</span></div>
+      </div>
+      <div class="meter">
+        <div class="meter-top"><span>Mobile numbers collected</span><b id="mPct">–</b></div>
+        <div class="bar" aria-hidden="true"><span class="b1" id="bList" style="width:0"></span><span class="b2" id="bAdded" style="width:0"></span></div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>From the original list</span><span><i style="background:var(--ok)"></i>Added on this site</span><span><i style="background:var(--surface-2);border:1px solid var(--line)"></i>Still missing</span></div>
+      </div>
+      <div class="split">
+        <div class="box">
+          <h3>Where entries came from</h3>
+          <dl class="kv">
+            <dt>Original participant list</dt><dd id="kList">–</dd>
+            <dt>Numbers added on this site</dt><dd id="kAdded">–</dd>
+            <dt>New registrations</dt><dd id="kReg">–</dd>
+            <dt>Numbers to double-check</dt><dd id="kCheck">–</dd>
+          </dl>
+          <div class="actions">
+            <button class="btn btn-primary" type="button" data-go="update">Add my number</button>
+            <button class="btn btn-ghost" type="button" data-go="list">Open participant list</button>
+          </div>
+        </div>
+        <div class="box">
+          <h3>Latest activity</h3>
+          <ul class="mini" id="recent"><li><span class="dash">No updates yet.</span></li></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="update" role="tabpanel" hidden>
+      <div><h2>Find your name</h2></div>
+      <p class="sub">Start typing your name, pick it from the list, then add your mobile number. Email is optional.</p>
+      <div class="finder">
+        <label for="fFind">Your name</label>
+        <input type="search" id="fFind" placeholder="Type at least 2 letters, e.g. Melanie" autocomplete="off" aria-controls="findResults">
+        <ul class="results" id="findResults" role="listbox" aria-label="Matching names"></ul>
+        <div id="findEmpty" class="hint" hidden></div>
+      </div>
+      <div id="picked" class="picked" hidden>
+        <div class="picked-head"><span class="picked-name" id="pName"></span><span id="pStatus"></span></div>
+        <div id="pInfo" class="hint"></div>
+        <form id="updForm" novalidate>
+          <div class="row2">
+            <div class="field" id="uPhoneField">
+              <label for="uPhone" id="uPhoneLabel">Mobile number</label>
+              <input type="tel" id="uPhone" autocomplete="tel" inputmode="tel" placeholder="05X XXX XXXX" maxlength="20">
+              <div class="err" id="euPhone"></div>
+            </div>
+            <div class="field">
+              <label for="uEmail">Email <span class="opt">(optional)</span></label>
+              <input type="email" id="uEmail" autocomplete="email" placeholder="name@example.com" maxlength="160">
+              <div class="err" id="euEmail"></div>
+            </div>
+          </div>
+          <div class="field" id="uConfirmField" hidden>
+            <label for="uConfirm">Last 4 digits of the number already on file</label>
+            <input type="text" id="uConfirm" inputmode="numeric" maxlength="4" placeholder="e.g. 4567" style="max-width:160px">
+            <span class="hint">This stops other people from changing your details.</span>
+            <div class="err" id="euConfirm"></div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" id="updBtn" type="submit">Save my details</button>
+            <button class="btn-link" id="changePhone" type="button" hidden>Change my mobile number</button>
+            <button class="btn btn-ghost" id="updCancel" type="button">Choose a different name</button>
+          </div>
+        </form>
+      </div>
+      <div id="updResult" aria-live="polite"></div>
+      <p class="footnote">Not on the list? Use <button class="btn-link" type="button" data-go="register">New registration</button>.</p>
+    </section>
+
+    <section class="panel" data-panel="register" role="tabpanel" hidden>
+      <div><h2>New registration</h2></div>
+      <p class="sub">For participants who are not on the list. Name and mobile are required; email is optional.</p>
+      <form id="regForm" novalidate>
+        <div class="field">
+          <label for="fName">Full name</label>
+          <input type="text" id="fName" autocomplete="name" placeholder="e.g. Ahmed Al Mansoori" maxlength="120">
+          <div class="err" id="eName"></div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="fPhone">Mobile number</label>
+            <input type="tel" id="fPhone" autocomplete="tel" inputmode="tel" placeholder="05X XXX XXXX" maxlength="20">
+            <span class="hint">05X, +9715X and 009715X count as the same number.</span>
+            <div class="err" id="ePhone"></div>
+          </div>
+          <div class="field">
+            <label for="fEmail">Email <span class="opt">(optional)</span></label>
+            <input type="email" id="fEmail" autocomplete="email" placeholder="name@example.com" maxlength="160">
+            <div class="err" id="eEmail"></div>
+          </div>
+        </div>
+        <div class="actions"><button class="btn btn-primary" id="regBtn" type="submit">Register</button></div>
+      </form>
+      <div id="regResult" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" data-panel="list" role="tabpanel" hidden>
+      <div><h2>Participant list</h2></div>
+      <p class="sub" id="listSub">Search by name, or type a full mobile number or email to check whether it is already registered.</p>
+      <div class="toolbar">
+        <input type="search" class="search" id="fSearch" placeholder="Search name, mobile or email" aria-label="Search participants">
+        <div class="seg" role="group" aria-label="Filter">
+          <button type="button" data-f="all" aria-pressed="true">All</button>
+          <button type="button" data-f="missing" aria-pressed="false">Missing mobile</button>
+          <button type="button" data-f="done" aria-pressed="false">Mobile on file</button>
+        </div>
+        <button class="btn btn-ghost" id="exportBtn" type="button" hidden>Export CSV</button>
+      </div>
+      <div id="checkResult" aria-live="polite"></div>
+      <div class="tablebox">
+        <table>
+          <thead><tr><th>#</th><th>Name</th><th>Mobile</th><th>Email</th><th>Source</th><th id="thAct" hidden></th></tr></thead>
+          <tbody id="rows"><tr><td colspan="6" class="empty">Loading participants…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="footnote" id="maskNote">Mobile numbers and emails are partly hidden. Organisers see full details.</p>
+    </section>
+  </div>
+
+  <footer>
+    <span>Your details are used only to organise the screening.</span>
+    <span><button class="btn-link" type="button" id="adminBtn">Organiser sign-in</button></span>
+  </footer>
+</div>
+
+<dialog id="loginDlg">
+  <form class="panel" id="loginForm" method="dialog" novalidate>
+    <h2>Organiser sign-in</h2>
+    <div class="field"><label for="aPass">Password</label><input type="password" id="aPass" autocomplete="current-password"><div class="err" id="eaPass"></div></div>
+    <div class="actions"><button class="btn btn-primary" type="submit">Sign in</button><button class="btn btn-ghost" type="button" id="loginCancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="editDlg">
+  <form class="panel" id="editForm" novalidate>
+    <h2>Edit participant</h2>
+    <div class="field"><label for="xName">Full name</label><input type="text" id="xName" maxlength="120"><div class="err" id="exName"></div></div>
+    <div class="field"><label for="xPhone">Mobile number</label><input type="tel" id="xPhone" maxlength="20"><div class="err" id="exPhone"></div></div>
+    <div class="field"><label for="xEmail">Email <span class="opt">(optional)</span></label><input type="email" id="xEmail" maxlength="160"><div class="err" id="exEmail"></div></div>
+    <div id="editResult"></div>
+    <div class="actions"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-ghost" type="button" id="editCancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const S = { people: [], stats: null, admin: false, token: "", query: "", filter: "all", picked: null, changing: false, loaded: false };
+  try { S.token = sessionStorage.getItem("ohs-admin") || ""; } catch {}
+
+  const fold = (s) => String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const normPhone = (s) => { let d = String(s || "").replace(/\D/g, ""); if (d.startsWith("00")) d = d.slice(2); if (d.startsWith("971")) d = d.slice(3); if (d.startsWith("0")) d = d.slice(1); return d; };
+  const phoneOk = (s) => { const d = normPhone(s); return d.length === 9 && d[0] === "5"; };
+  const pretty = (s) => { const d = normPhone(s); return d.length === 9 ? "0" + d.slice(0, 2) + " " + d.slice(2, 5) + " " + d.slice(5) : String(s || ""); };
+  const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+  const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); if (m < 1) return "just now"; if (m < 60) return m + " min ago"; const h = Math.round(m / 60); if (h < 24) return h + " h ago"; return new Date(ms).toLocaleDateString(undefined, { day: "2-digit", month: "short" }); };
+  const LABEL = { need: "needs mobile", check: "check number", done: "mobile on file" };
+  const SRC = { list: "Original list", registered: "New registration" };
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) { if (k === "class") n.className = v; else n.setAttribute(k, v); }
+    for (const k of kids) if (k != null) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+    return n;
+  }
+  const notice = (kind, title, body) => { const n = el("div", { class: "notice " + kind }, el("strong", null, title)); if (body) n.append(el("span", null, body)); return n; };
+  function highlight(text, q) {
+    const f = document.createDocumentFragment(); const i = q ? fold(text).indexOf(fold(q)) : -1;
+    if (i < 0) { f.append(text); return f; }
+    f.append(text.slice(0, i), el("mark", null, text.slice(i, i + q.length)), text.slice(i + q.length)); return f;
+  }
+
+  async function api(method, url, body) {
+    const h = { "Content-Type": "application/json" };
+    if (S.token) h.Authorization = "Bearer " + S.token;
+    const r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    let data = {}; try { data = await r.json(); } catch {}
+    return { ok: r.ok, status: r.status, data };
+  }
+
+  // ---------- views ----------
+  const VIEWS = ["dashboard", "update", "register", "list"];
+  function show(view) {
+    if (!VIEWS.includes(view)) view = "dashboard";
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
+    document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== view; });
+    if (location.hash.slice(1) !== view) history.replaceState(null, "", "#" + view);
+    if (view === "update") setTimeout(() => $("fFind").focus(), 0);
+  }
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => show(t.dataset.view)));
+  document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); show(g.dataset.go); } });
+  window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+
+  // ---------- data ----------
+  async function refresh() {
+    try {
+      const [p, s] = await Promise.all([api("GET", "/api/participants"), api("GET", "/api/stats")]);
+      if (!p.ok || !s.ok) throw 0;
+      S.people = p.data.people.sort((a, b) => a.no - b.no); S.stats = s.data; S.loaded = true;
+      if (S.token && !p.data.admin) { S.token = ""; try { sessionStorage.removeItem("ohs-admin"); } catch {} }
+      S.admin = !!p.data.admin;
+      $("statSync").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      renderAll();
+    } catch { $("statSync").textContent = "Can't reach the server. Retrying…"; }
+  }
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+  function renderAll() { renderDash(); renderList(); renderFinder(); if (S.picked) renderPicked(); renderAdmin(); }
+
+  function renderDash() {
+    const s = S.stats; if (!s) return;
+    const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
+    $("tTotal").textContent = s.total; $("tTotalS").textContent = s.onList + " on list · " + s.registered + " new";
+    $("tPhone").textContent = s.done; $("tPhoneS").textContent = pct + "% of participants";
+    $("tMissing").textContent = s.need; $("tEmail").textContent = s.email;
+    $("mPct").textContent = s.done + " of " + s.total + " · " + pct + "%";
+    $("bList").style.width = s.total ? (s.fromList / s.total * 100) + "%" : "0";
+    $("bAdded").style.width = s.total ? (s.added / s.total * 100) + "%" : "0";
+    $("kList").textContent = s.onList; $("kAdded").textContent = s.added; $("kReg").textContent = s.registered; $("kCheck").textContent = s.check;
+    const ul = $("recent"); ul.textContent = "";
+    if (!s.recent.length) ul.append(el("li", null, el("span", { class: "dash" }, "No updates yet. Numbers people add will show here.")));
+    const verb = { updated: " added details", registered: " registered", edited: " was edited by an organiser", removed: " was removed by an organiser" };
+    for (const r of s.recent) ul.append(el("li", null, el("span", null, r.name + (verb[r.type] || "")), el("span", null, ago(r.at))));
+  }
+
+  // ---------- find my name ----------
+  function score(name, q) {
+    const nt = fold(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qt = fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!qt.length) return -1; let s = 0;
+    for (const t of qt) { let best = -1; nt.forEach((n, i) => { if (n.startsWith(t)) best = Math.max(best, 3 - Math.min(i, 2)); else if (n.includes(t)) best = Math.max(best, .5); }); if (best < 0) return -1; s += best; }
+    return s;
+  }
+  function renderFinder() {
+    const ul = $("findResults"), q = $("fFind").value.trim(), em = $("findEmpty");
+    ul.textContent = ""; em.hidden = true;
+    if (S.picked || !S.loaded || q.replace(/\s/g, "").length < 2) return;
+    const hits = S.people.map((p) => ({ p, s: score(p.name, q) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s || a.p.no - b.p.no).slice(0, 8);
+    if (!hits.length) { em.hidden = false; em.textContent = "No name matches “" + q + "”. Check the spelling, or use New registration."; return; }
+    for (const { p } of hits) {
+      const b = el("button", { type: "button", role: "option" }, el("span", null, el("span", { class: "no" }, "#" + p.no), highlight(p.name, q.split(/\s+/)[0])), el("span", { class: "pill " + p.status }, LABEL[p.status]));
+      b.addEventListener("click", () => pick(p.id)); ul.append(el("li", null, b));
+    }
+  }
+  $("fFind").addEventListener("input", () => { $("updResult").textContent = ""; S.picked = null; $("picked").hidden = true; renderFinder(); });
+  $("fFind").addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { const f = $("findResults").querySelector("button"); if (f) { e.preventDefault(); f.focus(); } } if (e.key === "Enter") e.preventDefault(); });
+  $("findResults").addEventListener("keydown", (e) => {
+    const bs = [...$("findResults").querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" && i < bs.length - 1) { e.preventDefault(); bs[i + 1].focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? bs[i - 1] : $("fFind")).focus(); }
+  });
+  const current = () => S.people.find((p) => p.id === S.picked);
+  function pick(id) {
+    S.picked = id; S.changing = false;
+    $("findResults").textContent = ""; $("updResult").textContent = "";
+    $("uPhone").value = ""; $("uEmail").value = ""; $("uConfirm").value = ""; setErr({}, "u");
+    renderPicked(); $("picked").hidden = false;
+    const p = current(); (p.status === "done" ? $("uEmail") : $("uPhone")).focus();
+    $("picked").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  function renderPicked() {
+    const p = current(); if (!p) { $("picked").hidden = true; S.picked = null; return; }
+    $("pName").textContent = p.name;
+    $("pStatus").textContent = ""; $("pStatus").append(el("span", { class: "pill " + p.status }, LABEL[p.status]));
+    const info = [];
+    if (p.status === "done") info.push("A mobile number ending " + p.phoneLast4 + " is already on file. You can add an email.");
+    else if (p.status === "check") info.push("The number on file looks incomplete. Please enter your full mobile number.");
+    else info.push("No mobile number on file yet.");
+    if (p.email) info.push("Email on file: " + p.email + ".");
+    $("pInfo").textContent = info.join(" ");
+    const hasPhone = p.status === "done";
+    $("uPhoneField").hidden = hasPhone && !S.changing;
+    $("uPhoneLabel").textContent = hasPhone ? "New mobile number" : "Mobile number";
+    $("changePhone").hidden = !hasPhone || S.changing;
+    $("uConfirmField").hidden = !(hasPhone && (S.changing || p.email)) || S.admin;
+  }
+  $("changePhone").addEventListener("click", () => { S.changing = true; renderPicked(); $("uPhone").focus(); });
+  $("updCancel").addEventListener("click", () => { S.picked = null; $("picked").hidden = true; $("fFind").value = ""; $("fFind").focus(); renderFinder(); });
+
+  const ERRMAP = { u: { phone: ["uPhone", "euPhone"], email: ["uEmail", "euEmail"], confirmLast4: ["uConfirm", "euConfirm"] }, f: { name: ["fName", "eName"], phone: ["fPhone", "ePhone"], email: ["fEmail", "eEmail"] }, x: { name: ["xName", "exName"], phone: ["xPhone", "exPhone"], email: ["xEmail", "exEmail"] } };
+  function setErr(e, k) { for (const [f, [inp, er]] of Object.entries(ERRMAP[k])) { $(er).textContent = e[f] || ""; $(inp).setAttribute("aria-invalid", e[f] ? "true" : "false"); } }
+  document.querySelectorAll("input").forEach((i) => i.addEventListener("input", () => { i.setAttribute("aria-invalid", "false"); const er = i.closest(".field")?.querySelector(".err"); if (er) er.textContent = ""; }));
+  function failMsg(r) {
+    if (r.status === 429) return notice("bad", "Please wait", r.data.error || "Too many attempts. Try again in a few minutes.");
+    if (r.status === 409) return notice("bad", "Not saved: duplicate details", "Each name, mobile number and email can belong to only one participant.");
+    if (r.status === 400) return null;
+    return notice("bad", "Not saved", r.data.error || "The connection dropped. Check your network and try again.");
+  }
+
+  let busy = false;
+  $("updForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const p = current(); if (!p || busy) return;
+    const out = $("updResult"); out.textContent = "";
+    const phoneShown = !$("uPhoneField").hidden;
+    const phone = phoneShown ? $("uPhone").value.trim() : "", email = $("uEmail").value.trim(), confirmLast4 = $("uConfirm").value.trim();
+    const e = {};
+    if (phoneShown) { if (!phone && p.status !== "done") e.phone = "Enter your mobile number."; else if (phone && !phoneOk(phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567."; }
+    if (email && !validEmail(email)) e.email = "Enter a valid email, or leave it empty.";
+    if (!phone && !email) e.email = e.email || (p.status === "done" ? "Enter an email to add, or choose a different name." : "");
+    setErr(e, "u"); if (Object.keys(e).some((k) => e[k])) return;
+    busy = true; $("updBtn").disabled = true; $("updBtn").textContent = "Saving…";
+    const r = await api("POST", "/api/participants/" + p.id + "/contact", { phone, email, confirmLast4 }).catch(() => ({ ok: false, status: 0, data: {} }));
+    busy = false; $("updBtn").disabled = false; $("updBtn").textContent = "Save my details";
+    if (r.ok) {
+      out.append(notice("ok", "Saved", "Thank you, " + p.name + ". Your details are now on the participant list."));
+      S.picked = null; $("picked").hidden = true; $("fFind").value = ""; refresh(); return;
+    }
+    if (r.data.errors) setErr(r.data.errors, "u");
+    const m = failMsg(r); if (m) out.append(m);
+  });
+
+  $("regForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault(); if (busy) return;
+    const v = { name: $("fName").value.replace(/\s+/g, " ").trim(), phone: $("fPhone").value.trim(), email: $("fEmail").value.trim() };
+    const out = $("regResult"); out.textContent = ""; const e = {};
+    if (v.name.split(" ").filter(Boolean).length < 2) e.name = "Enter first and last name.";
+    if (!v.phone) e.phone = "Enter a mobile number."; else if (!phoneOk(v.phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567.";
+    if (v.email && !validEmail(v.email)) e.email = "Enter a valid email, or leave it empty.";
+    setErr(e, "f"); if (Object.keys(e).length) return;
+    busy = true; $("regBtn").disabled = true; $("regBtn").textContent = "Checking…";
+    const r = await api("POST", "/api/participants", v).catch(() => ({ ok: false, status: 0, data: {} }));
+    busy = false; $("regBtn").disabled = false; $("regBtn").textContent = "Register";
+    if (r.ok) { $("regForm").reset(); setErr({}, "f"); out.append(notice("ok", "Registered", v.name + " is now on the participant list.")); refresh(); return; }
+    if (r.data.errors) setErr(r.data.errors, "f");
+    const m = failMsg(r); if (m) out.append(m);
+  });
+
+  // ---------- list ----------
+  function renderList() {
+    const tbody = $("rows"); tbody.textContent = ""; $("thAct").hidden = !S.admin;
+    if (!S.loaded) { tbody.append(el("tr", null, el("td", { colspan: "6", class: "empty" }, "Loading participants…"))); return; }
+    const q = S.query.trim(), qp = normPhone(q);
+    const rows = S.people.filter((p) => {
+      if (S.filter === "missing" && p.status === "done") return false;
+      if (S.filter === "done" && p.status !== "done") return false;
+      if (!q) return true;
+      if (fold(p.name).includes(fold(q))) return true;
+      if (S.admin) return (p.email && p.email.includes(q.toLowerCase())) || (qp.length >= 3 && p.phone && normPhone(p.phone).includes(qp));
+      return false;
+    });
+    if (!rows.length) tbody.append(el("tr", null, el("td", { colspan: "6", class: "empty" }, q ? (S.admin ? "No participant matches “" + q + "”." : "No name matches “" + q + "”.") : "No participants in this filter.")));
+    for (const p of rows) {
+      const ph = el("td", { class: "mono" });
+      if (p.status === "need") ph.append(el("span", { class: "pill need" }, "missing"));
+      else { ph.append(S.admin ? pretty(p.phone) : "••• •• " + p.phoneLast4); if (p.status === "check") ph.append(" ", el("span", { class: "pill check" }, "check")); }
+      const tr = el("tr", null, el("td", { class: "num" }, String(p.no)), el("td", null, highlight(p.name, q)), ph,
+        el("td", { class: "email" }, p.email || el("span", { class: "dash" }, "—")), el("td", { class: "src" }, SRC[p.source] || ""));
+      if (S.admin) {
+        const ed = el("button", { class: "btn btn-ghost", type: "button" }, "Edit"); ed.addEventListener("click", () => openEdit(p));
+        const rm = el("button", { class: "btn btn-danger", type: "button" }, "Remove"); rm.addEventListener("click", () => armed(rm, () => removeP(p)));
+        tr.append(el("td", { class: "act" }, ed, rm));
+      }
+      tbody.append(tr);
+    }
+  }
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => { S.filter = b.dataset.f; document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderList(); }));
+  let st, ct;
+  $("fSearch").addEventListener("input", (e) => {
+    clearTimeout(st); st = setTimeout(() => { S.query = e.target.value; renderList(); }, 120);
+    clearTimeout(ct); $("checkResult").textContent = "";
+    const q = e.target.value.trim();
+    if (q.includes("@") || normPhone(q).length >= 9) ct = setTimeout(async () => {
+      const r = await api("POST", "/api/check", { q }).catch(() => null); if (!r || !r.ok) return;
+      const f = []; if (r.data.phone) f.push("mobile number"); if (r.data.email) f.push("email"); if (r.data.name) f.push("name");
+      $("checkResult").textContent = "";
+      $("checkResult").append(f.length ? notice("ok", "Already registered", "This " + f.join(" and ") + " is on the list.") : notice("info", "Not registered yet", "No participant uses this " + (q.includes("@") ? "email" : "mobile number") + "."));
+    }, 400);
+  });
+
+  // ---------- organiser ----------
+  function renderAdmin() {
+    $("exportBtn").hidden = !S.admin; $("maskNote").hidden = S.admin;
+    $("listSub").textContent = S.admin ? "Organiser view: full details, edit, remove and CSV export." : "Search by name, or type a full mobile number or email to check whether it is already registered.";
+    $("adminBtn").textContent = S.admin ? "Sign out (organiser)" : "Organiser sign-in";
+  }
+  $("adminBtn").addEventListener("click", () => {
+    if (S.admin) { S.token = ""; S.admin = false; try { sessionStorage.removeItem("ohs-admin"); } catch {} refresh(); return; }
+    $("aPass").value = ""; $("eaPass").textContent = ""; $("loginDlg").showModal(); $("aPass").focus();
+  });
+  $("loginCancel").addEventListener("click", () => $("loginDlg").close());
+  $("loginForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const pw = $("aPass").value; if (!pw) return;
+    const save = S.token; S.token = pw;
+    const r = await api("POST", "/api/admin/login").catch(() => ({ ok: false, data: {} }));
+    if (!r.ok) { S.token = save; $("eaPass").textContent = r.data.error || "Wrong password."; return; }
+    try { sessionStorage.setItem("ohs-admin", pw); } catch {}
+    $("loginDlg").close(); await refresh(); show("list");
+  });
+  let editing = null;
+  function openEdit(p) { editing = p; $("xName").value = p.name; $("xPhone").value = p.phone || ""; $("xEmail").value = p.email || ""; setErr({}, "x"); $("editResult").textContent = ""; $("editDlg").showModal(); }
+  $("editCancel").addEventListener("click", () => $("editDlg").close());
+  $("editForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault(); if (!editing) return;
+    const r = await api("PUT", "/api/participants/" + editing.id, { name: $("xName").value, phone: $("xPhone").value, email: $("xEmail").value }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (r.ok) { $("editDlg").close(); refresh(); return; }
+    if (r.data.errors) setErr(r.data.errors, "x");
+    const m = failMsg(r); $("editResult").textContent = ""; if (m) $("editResult").append(m);
+  });
+  function armed(btn, fn) {
+    if (btn.dataset.armed) { fn(); return; }
+    btn.dataset.armed = "1"; btn.textContent = "Confirm remove";
+    setTimeout(() => { if (btn.isConnected && btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = "Remove"; } }, 4000);
+  }
+  async function removeP(p) { const r = await api("DELETE", "/api/participants/" + p.id).catch(() => ({ ok: false })); if (!r.ok) { $("checkResult").textContent = ""; $("checkResult").append(notice("bad", "Couldn't remove " + p.name, "Try again.")); } refresh(); }
+  $("exportBtn").addEventListener("click", async () => {
+    const r = await fetch("/api/export.csv", { headers: { Authorization: "Bearer " + S.token } });
+    if (!r.ok) return;
+    const url = URL.createObjectURL(await r.blob());
+    const a = el("a", { href: url, download: "health-screening-participants.csv" }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>

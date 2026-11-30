@@ -1,0 +1,68 @@
+# Occupational Health Screening registration site
+
+A small website where participants find their name and add their mobile number (email optional), or register if they are not on the list. Names, mobile numbers and emails can each be used only once; the server checks this before saving. Organisers sign in with a password to see full details, edit or remove entries, and export a CSV.
+
+- **Dashboard:** `/#dashboard`
+- **Add my number:** `/#update` (send this link to participants)
+- **New registration:** `/#register`
+- **Participant list:** `/#list`
+
+No sign-in is needed for participants. To change a mobile number that is already on file, they must type its last 4 digits, so other people can't overwrite it.
+
+## What you need
+
+- A VPS with Docker and Docker Compose (Hostinger's Docker template has both).
+- For HTTPS: a domain or subdomain with an **A record pointing to the VPS IP**, and ports 80 and 443 free.
+
+## First install
+
+```bash
+git clone https://github.com/lalitnayyar/ohs.git
+cd ohs
+chmod +x manage.sh
+./manage.sh setup          # choose organiser password, then domain (HTTPS) or a port
+```
+
+Copy the participant list to the VPS. It is **not** in git because it contains phone numbers. From your PC:
+
+```bash
+scp roster.json root@YOUR_VPS_IP:~/ohs/seed/roster.json
+```
+
+or on the VPS: `./manage.sh seed /path/to/roster.json`. The format is in `seed/roster.example.json`.
+
+Then start it:
+
+```bash
+./manage.sh deploy
+./manage.sh cron           # daily backup at 02:15
+```
+
+## Everyday admin
+
+| Command | What it does |
+|---|---|
+| `./manage.sh status` | Containers, URL, participant counts, disk and backups |
+| `./manage.sh logs -f` | Follow the live log |
+| `./manage.sh update` | Back up, pull the latest code from GitHub, rebuild and restart |
+| `./manage.sh export` | Save all participants with full details to `exports/*.csv` |
+| `./manage.sh backup` / `backups` / `restore FILE` | Manage backups in `backups/` |
+| `./manage.sh restart` / `stop` / `start` / `down` | Control the service |
+| `./manage.sh password` | Change the organiser password |
+| `./manage.sh domain ohs.example.com` | Switch to HTTPS on a domain |
+| `./manage.sh reset-data` | Erase all changes and reload the participant list |
+| `./manage.sh help` | Every command |
+
+## Where things live
+
+- `data/db.json`: the live data. The app also writes a daily copy to `data/backups/`.
+- `backups/`: copies made by `manage.sh` before every deploy/update and by the daily cron.
+- `.env`: settings and the organiser password (never committed).
+
+## Run without Docker (for testing)
+
+```bash
+ADMIN_PASSWORD=choose-a-password PORT=3000 node server.js
+```
+
+Needs Node.js 18 or newer. There are no npm dependencies.

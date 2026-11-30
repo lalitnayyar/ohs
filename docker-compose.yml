@@ -1,0 +1,41 @@
+services:
+  ohs:
+    build: .
+    image: ohs-site:latest
+    container_name: ohs
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+      - ./seed:/app/seed:ro
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Optional HTTPS front door with automatic Let's Encrypt certificates.
+  # Started only when MODE=caddy in .env (manage.sh handles this).
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: ohs-caddy
+    restart: unless-stopped
+    profiles: ["caddy"]
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [ohs]
+
+volumes:
+  caddy_data:
+  caddy_config:

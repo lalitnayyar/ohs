@@ -1,0 +1,8 @@
+# secrets and live data never go to git
+.env
+data/
+seed/*.json
+!seed/roster.example.json
+backups/
+*.tmp
+node_modules/

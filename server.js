@@ -1,0 +1,319 @@
+// Occupational Health Screening registration site.
+// Zero dependencies: Node.js 18+ only. Data is kept in data/db.json.
+"use strict";
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || "127.0.0.1";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const DB_FILE = path.join(DATA_DIR, "db.json");
+const SEED_FILE = path.join(__dirname, "seed", "roster.json");
+const PUBLIC_DIR = path.join(__dirname, "public");
+const TRUST_PROXY = process.env.TRUST_PROXY !== "0";
+
+if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 8) {
+  console.error("Set ADMIN_PASSWORD (at least 8 characters) before starting.");
+  process.exit(1);
+}
+
+// ---------- normalisation & validation ----------
+const fold = (s) => String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const normName = (s) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean).sort().join(" ");
+const normEmail = (s) => String(s || "").trim().toLowerCase();
+function normPhone(s) {
+  let d = String(s || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("971")) d = d.slice(3);
+  if (d.startsWith("0")) d = d.slice(1);
+  return d;
+}
+const phoneOk = (s) => { const d = normPhone(s); return d.length === 9 && d[0] === "5"; };
+const phoneStore = (s) => (normPhone(s) ? "0" + normPhone(s) : "");
+const emailOk = (e) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(e);
+const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 120);
+const status = (p) => (!p.phone ? "need" : phoneOk(p.phone) ? "done" : "check");
+
+// ---------- storage ----------
+let db = { people: [], log: [] };
+function load() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(DB_FILE)) {
+    db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+    db.log = db.log || [];
+    return;
+  }
+  const seed = fs.existsSync(SEED_FILE) ? JSON.parse(fs.readFileSync(SEED_FILE, "utf8")).people || [] : [];
+  const now = Date.now();
+  db.people = seed.map((p) => ({
+    id: crypto.randomUUID(), no: p.no, name: cleanName(p.name), phone: phoneStore(p.phone), email: normEmail(p.email),
+    source: "list", createdAt: now, updatedAt: 0, updatedBy: "",
+  }));
+  save();
+  console.log(`Seeded ${db.people.length} participants from ${SEED_FILE}`);
+}
+let saving = Promise.resolve();
+function save() {
+  const snapshot = JSON.stringify(db, null, 1);
+  saving = saving.then(() => {
+    const tmp = DB_FILE + ".tmp";
+    fs.writeFileSync(tmp, snapshot);
+    fs.renameSync(tmp, DB_FILE);
+  }).catch((e) => console.error("Save failed:", e));
+  return saving;
+}
+function backupDaily() {
+  try {
+    const dir = path.join(DATA_DIR, "backups");
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, "db-" + new Date().toISOString().slice(0, 10) + ".json");
+    if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify(db));
+  } catch (e) { console.error("Backup failed:", e); }
+}
+const addLog = (type, p, who) => {
+  db.log.push({ at: Date.now(), type, id: p.id, name: p.name, who });
+  if (db.log.length > 2000) db.log = db.log.slice(-2000);
+};
+
+// ---------- duplicate checks ----------
+function findDup({ name, phone, email }, exceptId) {
+  const n = name ? normName(name) : "", ph = phone ? normPhone(phone) : "", m = email ? normEmail(email) : "";
+  const hit = {};
+  for (const p of db.people) {
+    if (p.id === exceptId) continue;
+    if (n && !hit.name && normName(p.name) === n) hit.name = p;
+    if (ph && !hit.phone && p.phone && normPhone(p.phone) === ph) hit.phone = p;
+    if (m && !hit.email && p.email && normEmail(p.email) === m) hit.email = p;
+  }
+  return hit;
+}
+function dupMessages(hit) {
+  const e = {};
+  if (hit.name) e.name = "This name is already on the list.";
+  if (hit.phone) e.phone = "This mobile number is already used by another participant.";
+  if (hit.email) e.email = "This email is already used by another participant.";
+  return e;
+}
+
+// ---------- views ----------
+const mask4 = (p) => (p.phone ? normPhone(p.phone).slice(-4) : "");
+const maskEmail = (e) => { if (!e) return ""; const [u, d] = e.split("@"); return (u ? u[0] : "") + "•••@" + (d || ""); };
+function publicView(p) {
+  return { id: p.id, no: p.no, name: p.name, status: status(p), phoneLast4: mask4(p), email: maskEmail(p.email), source: p.source, updatedAt: p.updatedAt };
+}
+function adminView(p) {
+  return { ...publicView(p), phone: p.phone, email: p.email, createdAt: p.createdAt, updatedBy: p.updatedBy };
+}
+function stats() {
+  const all = db.people;
+  const done = all.filter((p) => status(p) === "done").length;
+  const fromList = all.filter((p) => p.source === "list" && status(p) === "done" && !p.phoneAddedLater).length;
+  const dupIds = new Set();
+  const seen = { n: new Map(), p: new Map(), m: new Map() };
+  for (const p of all) for (const [k, key] of [["n", normName(p.name)], ["p", normPhone(p.phone)], ["m", normEmail(p.email)]]) {
+    if (!key) continue;
+    if (seen[k].has(key)) { dupIds.add(p.id); dupIds.add(seen[k].get(key)); } else seen[k].set(key, p.id);
+  }
+  const recent = db.log.slice(-8).reverse().map((l) => ({ at: l.at, type: l.type, name: l.name }));
+  return {
+    total: all.length, done, need: all.filter((p) => status(p) === "need").length, check: all.filter((p) => status(p) === "check").length,
+    email: all.filter((p) => p.email).length, fromList, added: done - fromList,
+    registered: all.filter((p) => p.source === "registered").length, onList: all.filter((p) => p.source === "list").length,
+    duplicates: dupIds.size, recent,
+  };
+}
+
+// ---------- http helpers ----------
+const SEC_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+};
+function send(res, code, obj, extra = {}) {
+  const body = typeof obj === "string" ? obj : JSON.stringify(obj);
+  res.writeHead(code, { "Content-Type": typeof obj === "string" ? "text/plain; charset=utf-8" : "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS, ...extra });
+  res.end(body);
+}
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on("data", (c) => { size += c.length; if (size > 16 * 1024) { reject(Object.assign(new Error("too large"), { code: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}); } catch { reject(Object.assign(new Error("bad json"), { code: 400 })); } });
+    req.on("error", reject);
+  });
+}
+// Only trust X-Forwarded-For when the request came from a local/private proxy (Caddy, nginx).
+const isPrivate = (a) => /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$/.test(a || "");
+function clientIp(req) {
+  const remote = req.socket.remoteAddress || "";
+  const xf = TRUST_PROXY && isPrivate(remote) && req.headers["x-forwarded-for"];
+  return (xf ? String(xf).split(",").pop() : remote).trim();
+}
+const buckets = new Map();
+function limited(ip, key, max, windowMs) {
+  const k = key + "|" + ip, now = Date.now();
+  const b = buckets.get(k) || { n: 0, reset: now + windowMs };
+  if (now > b.reset) { b.n = 0; b.reset = now + windowMs; }
+  b.n++; buckets.set(k, b);
+  return b.n > max;
+}
+setInterval(() => { const now = Date.now(); for (const [k, b] of buckets) if (now > b.reset) buckets.delete(k); }, 60000).unref();
+function isAdmin(req) {
+  const h = String(req.headers.authorization || "");
+  if (!h.startsWith("Bearer ")) return false;
+  const a = crypto.createHash("sha256").update(h.slice(7)).digest();
+  const b = crypto.createHash("sha256").update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+const csvCell = (s) => { let t = String(s ?? ""); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+
+// ---------- routes ----------
+async function api(req, res, url) {
+  const ip = clientIp(req);
+  const admin = isAdmin(req);
+  const m = req.method;
+  const p = url.pathname;
+
+  if (m === "GET" && p === "/api/participants") return send(res, 200, { admin, people: db.people.map(admin ? adminView : publicView) });
+  if (m === "GET" && p === "/api/stats") return send(res, 200, stats());
+
+  if (m === "POST" && p === "/api/admin/login") {
+    if (limited(ip, "login", 10, 15 * 60000)) return send(res, 429, { error: "Too many attempts. Try again in 15 minutes." });
+    return admin ? send(res, 200, { ok: true }) : send(res, 401, { error: "Wrong password." });
+  }
+
+  if (m === "POST" && p === "/api/check") {
+    if (limited(ip, "check", 60, 10 * 60000)) return send(res, 429, { error: "Too many checks. Wait a few minutes." });
+    const b = await readJson(req);
+    const q = String(b.q || "").trim().slice(0, 160);
+    const hit = findDup({ name: q, phone: normPhone(q).length >= 9 ? q : "", email: q.includes("@") ? q : "" });
+    return send(res, 200, { name: !!hit.name, phone: !!hit.phone, email: !!hit.email });
+  }
+
+  // participant adds or updates own contact details
+  let mm = p.match(/^\/api\/participants\/([0-9a-f-]{36})\/contact$/);
+  if (m === "POST" && mm) {
+    if (!admin && limited(ip, "write", 20, 10 * 60000)) return send(res, 429, { error: "Too many changes from this connection. Wait a few minutes." });
+    const person = db.people.find((x) => x.id === mm[1]);
+    if (!person) return send(res, 404, { error: "This name is no longer on the list. Refresh the page." });
+    const b = await readJson(req);
+    const phone = String(b.phone || "").trim(), email = String(b.email || "").trim();
+    const errors = {};
+    const hasValidPhone = phoneOk(person.phone);
+    if (phone) { if (!phoneOk(phone)) errors.phone = "Enter a UAE mobile number, for example 050 123 4567."; }
+    else if (!hasValidPhone) errors.phone = "Enter your mobile number.";
+    if (email && !emailOk(email)) errors.email = "Enter a valid email, or leave it empty.";
+    if (!phone && !email) errors.email = errors.email || "Enter a mobile number or an email to save.";
+    // changing a number that is already on file needs its last 4 digits
+    if (!admin && phone && hasValidPhone && normPhone(phone) !== normPhone(person.phone)) {
+      if (String(b.confirmLast4 || "") !== mask4(person)) errors.confirmLast4 = "Enter the last 4 digits of the number already on file.";
+    }
+    if (!admin && email && person.email && normEmail(email) !== person.email && hasValidPhone && String(b.confirmLast4 || "") !== mask4(person)) {
+      errors.confirmLast4 = "Enter the last 4 digits of the mobile number on file to change the email.";
+    }
+    if (Object.keys(errors).length) return send(res, 400, { errors });
+    const dup = dupMessages(findDup({ phone, email }, person.id));
+    if (Object.keys(dup).length) return send(res, 409, { errors: dup });
+    if (phone) { if (person.source === "list" && !hasValidPhone) person.phoneAddedLater = true; person.phone = phoneStore(phone); }
+    if (email) person.email = normEmail(email);
+    person.updatedAt = Date.now(); person.updatedBy = admin ? "organiser" : "participant";
+    addLog("updated", person, person.updatedBy);
+    await save();
+    return send(res, 200, { person: admin ? adminView(person) : publicView(person) });
+  }
+
+  // new registration
+  if (m === "POST" && p === "/api/participants") {
+    if (!admin && limited(ip, "write", 20, 10 * 60000)) return send(res, 429, { error: "Too many changes from this connection. Wait a few minutes." });
+    const b = await readJson(req);
+    const name = cleanName(b.name), phone = String(b.phone || "").trim(), email = String(b.email || "").trim();
+    const errors = {};
+    if (normName(name).length < 3) errors.name = "Enter the participant's full name.";
+    else if (normName(name).split(" ").length < 2) errors.name = "Enter first and last name.";
+    if (!phone) errors.phone = "Enter a mobile number."; else if (!phoneOk(phone)) errors.phone = "Enter a UAE mobile number, for example 050 123 4567.";
+    if (email && !emailOk(email)) errors.email = "Enter a valid email, or leave it empty.";
+    if (Object.keys(errors).length) return send(res, 400, { errors });
+    const hit = findDup({ name, phone, email });
+    const dup = dupMessages(hit);
+    if (hit.name && hit.name.source === "list") dup.name = "This name is already on the list. Use “Add my number” instead.";
+    if (Object.keys(dup).length) return send(res, 409, { errors: dup });
+    const person = { id: crypto.randomUUID(), no: Math.max(0, ...db.people.map((x) => x.no || 0)) + 1, name, phone: phoneStore(phone), email: normEmail(email),
+      source: "registered", createdAt: Date.now(), updatedAt: Date.now(), updatedBy: admin ? "organiser" : "participant" };
+    db.people.push(person);
+    addLog("registered", person, person.updatedBy);
+    await save();
+    return send(res, 201, { person: admin ? adminView(person) : publicView(person) });
+  }
+
+  // organiser only
+  mm = p.match(/^\/api\/participants\/([0-9a-f-]{36})$/);
+  if (mm && (m === "PUT" || m === "DELETE")) {
+    if (!admin) return send(res, 401, { error: "Organiser password required." });
+    const i = db.people.findIndex((x) => x.id === mm[1]);
+    if (i < 0) return send(res, 404, { error: "Not found." });
+    const person = db.people[i];
+    if (m === "DELETE") { db.people.splice(i, 1); addLog("removed", person, "organiser"); await save(); return send(res, 200, { ok: true }); }
+    const b = await readJson(req);
+    const name = b.name != null ? cleanName(b.name) : person.name;
+    const phone = b.phone != null ? String(b.phone).trim() : person.phone;
+    const email = b.email != null ? String(b.email).trim() : person.email;
+    const errors = {};
+    if (normName(name).length < 3) errors.name = "Enter a full name.";
+    if (phone && !phoneOk(phone)) errors.phone = "Enter a UAE mobile number, or leave it empty.";
+    if (email && !emailOk(email)) errors.email = "Enter a valid email, or leave it empty.";
+    if (Object.keys(errors).length) return send(res, 400, { errors });
+    const dup = dupMessages(findDup({ name, phone, email }, person.id));
+    if (Object.keys(dup).length) return send(res, 409, { errors: dup });
+    Object.assign(person, { name, phone: phoneStore(phone), email: normEmail(email), updatedAt: Date.now(), updatedBy: "organiser" });
+    addLog("edited", person, "organiser");
+    await save();
+    return send(res, 200, { person: adminView(person) });
+  }
+
+  if (m === "GET" && p === "/api/export.csv") {
+    if (!admin) return send(res, 401, { error: "Organiser password required." });
+    const label = { need: "Missing mobile", check: "Check number", done: "Complete" };
+    const lines = [["No", "Name", "Mobile", "Email", "Status", "Source", "Last updated"].map(csvCell).join(",")];
+    for (const x of [...db.people].sort((a, b) => a.no - b.no))
+      lines.push([x.no, x.name, x.phone, x.email, label[status(x)], x.source === "list" ? "Original list" : "New registration", x.updatedAt ? new Date(x.updatedAt).toISOString() : ""].map(csvCell).join(","));
+    res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="health-screening-participants.csv"', "Cache-Control": "no-store", ...SEC_HEADERS });
+    return res.end("﻿" + lines.join("\r\n"));
+  }
+
+  return send(res, 404, { error: "Not found." });
+}
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".png": "image/png" };
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === "/" || !path.extname(rel)) rel = "/index.html";
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, "Forbidden");
+  fs.readFile(file, (err, buf) => {
+    if (err) return send(res, 404, "Not found");
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache", ...SEC_HEADERS });
+    res.end(buf);
+  });
+}
+
+load();
+backupDaily();
+setInterval(backupDaily, 6 * 3600 * 1000).unref();
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  try {
+    if (url.pathname.startsWith("/api/")) return await api(req, res, url);
+    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
+    return serveStatic(req, res, url);
+  } catch (e) {
+    if (e && e.code === 413) return send(res, 413, { error: "Request too large." });
+    if (e && e.code === 400) return send(res, 400, { error: "Bad request." });
+    console.error(e);
+    return send(res, 500, { error: "Something went wrong on the server. Try again." });
+  }
+}).listen(PORT, HOST, () => console.log(`Health screening site on http://${HOST}:${PORT}`));
