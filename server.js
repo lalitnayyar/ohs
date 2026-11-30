@@ -337,6 +337,20 @@ async function api(req, res, url) {
     return send(res, 200, { person: adminView(person) });
   }
 
+  // Plain-text list in the style of the WhatsApp message. Real numbers, so organisers only.
+  if (m === "GET" && p === "/api/report.txt") {
+    if (!admin) return send(res, 401, { error: "Sign in as organiser to get the text list." });
+    const intl = (ph) => { const d = normPhone(ph); if (!d) return ""; return d.length === 9 ? `+971 ${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5)}` : `+971 ${d}`; };
+    const list = [...db.people].sort((a, b) => a.no - b.no)
+      .filter((x) => { const f = url.searchParams.get("filter"); return f === "missing" ? status(x) !== "done" : f === "done" ? status(x) === "done" : true; });
+    // "1. Name – +971 .." with no padding, so WhatsApp shows it as a numbered list
+    const lines = list.map((x, i) => `${i + 1}. ${x.name}${x.phone ? " – " + intl(x.phone) : ""}`);
+    const text = ["ATTENTION TO ALL STUDENTS", "", "If you are interested, kindly find the updated list below.", "", "INTERESTED STUDENTS LIST", "", ...lines, ""].join("\n");
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Content-Disposition": `attachment; filename="interested-students-list-${stamp}.txt"`, "Cache-Control": "no-store", ...SEC_HEADERS });
+    return res.end(text);
+  }
+
   // Invitation report: event header + SL No / Full Name / Phone Number. Real numbers, so organisers only.
   if (m === "GET" && p === "/api/report.pdf") {
     if (!admin) return send(res, 401, { error: "Sign in as organiser to download the invitation report." });
