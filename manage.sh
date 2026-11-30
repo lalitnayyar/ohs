@@ -267,6 +267,27 @@ cmd_password() {
 
 cmd_config() { need_env; sed -E 's/^(ADMIN_PASSWORD=).*/\1********/' .env; }
 
+# Hostinger's Docker Manager lists Compose projects kept in /docker/<name>.
+HOSTINGER_DIR="${HOSTINGER_DIR:-/docker/ohs}"
+cmd_move() {
+  local target="$HOSTINGER_DIR"
+  [[ "$APP_DIR" == "$target" ]] && { ok "Already in $target."; return 0; }
+  [[ -e "$target" ]] && die "$target already exists. Move or remove it first."
+  say "This moves the site from $APP_DIR to $target so it appears in Hostinger's Docker Manager."
+  say "The site stops for about a minute. Data, settings and backups move with it."
+  local a; read -rp "Continue? [y/N]: " a; [[ "$a" =~ ^[Yy] ]] || die "Cancelled."
+  mkdir -p "$(dirname "$target")"
+  if [[ -f .env ]]; then cmd_backup quiet; dc down || true; fi
+  cd /
+  mv "$APP_DIR" "$target" || die "Could not move the folder (try with sudo)."
+  ok "Moved to $target"
+  cd "$target"
+  if [[ -f .env ]]; then "$target/manage.sh" deploy; fi
+  say ""
+  warn "From now on run the admin tool from the new folder:  cd $target && ./manage.sh"
+  exit 0
+}
+
 cmd_port() {
   need_env; local p="${1:-auto}"
   [[ "$p" == auto ]] || valid_port "$p" || die "Usage: ./manage.sh port [auto|1024-65535]"
@@ -294,6 +315,8 @@ cmd_version() { git --no-pager log -5 --format='%h  %cd  %s' --date=short 2>/dev
 cmd_help() {
   cat <<EOF
 Occupational Health Screening site, admin commands
+
+Run ./manage.sh with no command to open the interactive menu.
 
 First time
   setup               Check Docker and create .env (asks password, domain or port)
@@ -326,10 +349,115 @@ Settings
   config              Show settings (password hidden)
   clean               Remove unused Docker images
   version             Show recent code versions
+  move-to-docker      Move to /docker/ohs so Hostinger's Docker Manager lists it
 EOF
 }
 
-case "${1:-help}" in
+# ---------- interactive menu ----------
+c_head=$'\033[1;36m'; c_num=$'\033[1m'
+pause() { echo; read -rp "Press Enter to go back to the menu…" _ || true; }
+ask_yes() { local a; read -rp "$1 [y/N]: " a; [[ "$a" =~ ^[Yy] ]]; }
+run() { ( "$@" ) || warn "That did not finish. See the message above."; pause; }
+
+menu_status_line() {
+  if [[ ! -f .env ]]; then say "${c_warn}Not set up yet. Choose 1 to set up.${c_off}"; return; fi
+  local st; st="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$CONTAINER" 2>/dev/null || echo "not running")"
+  local col="$c_warn"; [[ "$st" == healthy ]] && col="$c_ok"
+  say "Site: ${col}${st}${c_off}   Address: $(site_url_quick)"
+  if [[ -d /docker && "$APP_DIR" != /docker/* ]]; then
+    say "${c_warn}Not listed in Hostinger's Docker Manager (folder is $APP_DIR). Choose 24 to move it to $HOSTINGER_DIR.${c_off}"
+  fi
+}
+site_url_quick() {  # no internet lookup, so the menu opens instantly
+  case "$(env_get MODE)" in
+    caddy) echo "https://$(env_get DOMAIN)" ;;
+    direct) echo "http://$(hostname -I 2>/dev/null | awk '{print $1}'):$(env_get APP_PORT)" ;;
+    *) echo "127.0.0.1:$(env_get APP_PORT) (behind your proxy)" ;;
+  esac
+}
+menu_restore() {
+  local files=() f i=1 n
+  mapfile -t files < <(ls -1t backups/db-*.json 2>/dev/null | head -n 20)
+  [[ ${#files[@]} -gt 0 ]] || { warn "No backups yet."; return 0; }
+  for f in "${files[@]}"; do printf '  %2d) %s  (%s)\n' "$i" "$f" "$(du -h "$f" | cut -f1)"; i=$((i + 1)); done
+  read -rp "Restore which backup? (number, Enter to cancel): " n
+  [[ -z "$n" ]] && return 0
+  [[ "$n" =~ ^[0-9]+$ && $n -ge 1 && $n -le ${#files[@]} ]] || die "Not a number from the list."
+  cmd_restore "${files[$((n - 1))]}"
+}
+menu_seed() {
+  local f; read -rp "Path to the participant list file [seed/roster.json]: " f
+  f="${f:-seed/roster.json}"
+  [[ "$f" == seed/roster.json && -f "$f" ]] && { ok "seed/roster.json is already in place ($(grep -o '"name"' "$f" | wc -l) names)."; return 0; }
+  cmd_seed "$f"
+}
+menu_port() {
+  local p; say "Current port: $(env_get APP_PORT)"
+  read -rp "New port (1024-65535), or Enter for a free port picked automatically: " p
+  cmd_port "${p:-auto}"
+}
+menu_domain() { local d; read -rp "Domain pointing to this VPS (needs ports 80 and 443): " d; [[ -n "$d" ]] || return 0; cmd_domain "$d"; }
+
+cmd_menu() {
+  trap 'echo' INT   # Ctrl+C stops the running task (e.g. live logs) and returns here
+  while true; do
+    clear 2>/dev/null || true
+    say "${c_head}Occupational Health Screening — site admin${c_off}"
+    menu_status_line
+    cat <<EOF
+
+${c_head}Site${c_off}
+  ${c_num}1${c_off}) First-time setup          ${c_num}2${c_off}) Deploy / rebuild
+  ${c_num}3${c_off}) Update from GitHub        ${c_num}4${c_off}) Status and counts
+  ${c_num}5${c_off}) Start      ${c_num}6${c_off}) Stop      ${c_num}7${c_off}) Restart
+  ${c_num}8${c_off}) Live logs (Ctrl+C to return)
+
+${c_head}Data${c_off}
+  ${c_num}9${c_off}) Export participants to CSV   ${c_num}10${c_off}) Back up now
+ ${c_num}11${c_off}) Restore a backup              ${c_num}12${c_off}) Load participant list
+ ${c_num}13${c_off}) Reset data from the list
+
+${c_head}Settings${c_off}
+ ${c_num}14${c_off}) Change password, port or domain (all)
+ ${c_num}15${c_off}) Change organiser password    ${c_num}16${c_off}) Change port
+ ${c_num}17${c_off}) Switch to HTTPS domain       ${c_num}18${c_off}) Show settings
+ ${c_num}19${c_off}) Schedule daily backup
+
+${c_head}Maintenance${c_off}
+ ${c_num}20${c_off}) Shell inside the container   ${c_num}21${c_off}) Clean unused Docker images
+ ${c_num}22${c_off}) Show code versions           ${c_num}23${c_off}) Remove containers (keeps data)
+ ${c_num}24${c_off}) Move to $HOSTINGER_DIR (show in Hostinger Docker Manager)
+
+  ${c_num}0${c_off}) Exit
+EOF
+    local c; read -rp "Choose: " c || { echo; exit 0; }
+    echo
+    case "$c" in
+      1) run cmd_setup ;;            2) run cmd_deploy ;;          3) run cmd_update ;;
+      4) run cmd_status ;;           5) run cmd_start ;;
+      6) ask_yes "Stop the site? People can't use it until you start it again." && run cmd_stop ;;
+      7) run cmd_restart ;;          8) ( cmd_logs -f ) || true ;;
+      9) run cmd_export ;;           10) run cmd_backup ;;         11) run menu_restore ;;
+      12) run menu_seed ;;           13) run cmd_reset_data ;;
+      14) run cmd_configure ;;       15) run cmd_password ;;       16) run menu_port ;;
+      17) run menu_domain ;;         18) run cmd_config ;;         19) run cmd_cron ;;
+      20) ( cmd_shell ) || true ;;   21) run cmd_clean ;;          22) run cmd_version ;;
+      23) ask_yes "Remove the containers? Data in ./data is kept." && run cmd_down ;;
+      24) cmd_move ;;
+      0|q|Q|exit) exit 0 ;;
+      "") ;;
+      *) warn "Choose a number from the menu."; sleep 1 ;;
+    esac
+  done
+}
+
+if [[ $# -eq 0 ]]; then
+  if [[ -t 0 && -t 1 ]]; then cmd_menu; else cmd_help; fi
+  exit 0
+fi
+
+case "$1" in
+  menu) cmd_menu ;;
   setup) cmd_setup ;;            configure) cmd_configure ;;    deploy) cmd_deploy ;;          update|pull) cmd_update ;;
   start) cmd_start ;;            stop) cmd_stop ;;              restart) cmd_restart ;;
   down) cmd_down ;;              status) cmd_status ;;          logs) shift; cmd_logs "${1:-}" ;;
@@ -339,6 +467,7 @@ case "${1:-help}" in
   password) cmd_password ;;      config) cmd_config ;;          domain) shift; cmd_domain "${1:-}" ;;
   cron) cmd_cron ;;              clean) cmd_clean ;;            version) cmd_version ;;
   port) shift; cmd_port "${1:-auto}" ;;
+  move-to-docker) cmd_move ;;
   help|-h|--help) cmd_help ;;
   *) cmd_help; die "Unknown command: $1" ;;
 esac

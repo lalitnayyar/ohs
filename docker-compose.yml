@@ -1,3 +1,6 @@
+# Project name shown in "docker compose ls" and Hostinger's Docker Manager
+name: ohs
+
 services:
   ohs:
     build: .

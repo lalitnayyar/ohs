@@ -18,27 +18,28 @@ No sign-in is needed for participants. To change a mobile number that is already
 
 ## First install
 
+Install into `/docker/ohs`, where Hostinger's Docker Manager looks for projects:
+
 ```bash
-git clone https://github.com/lalitnayyar/ohs.git
-cd ohs
+git clone https://github.com/lalitnayyar/ohs.git /docker/ohs
+cd /docker/ohs
 chmod +x manage.sh
-./manage.sh setup          # organiser password; press Enter twice for an automatic free port
+./manage.sh                # opens the menu: choose 1 (setup), then 2 (deploy)
 ```
 
 Copy the participant list to the VPS. It is **not** in git because it contains phone numbers. From your PC:
 
 ```bash
-scp roster.json root@YOUR_VPS_IP:~/ohs/seed/roster.json
+scp roster.json root@YOUR_VPS_IP:/docker/ohs/seed/roster.json
 ```
 
-or on the VPS: `./manage.sh seed /path/to/roster.json`. The format is in `seed/roster.example.json`.
+or use menu option 12 (`./manage.sh seed /path/to/roster.json`). The format is in `seed/roster.example.json`.
 
-Then start it:
+Already installed somewhere else, such as `~/ohs`? Menu option 24 (`./manage.sh move-to-docker`) moves it to `/docker/ohs` with its data and redeploys.
 
-```bash
-./manage.sh deploy
-./manage.sh cron           # daily backup at 02:15
-```
+## The menu
+
+Run `./manage.sh` with no command for a numbered menu covering setup, deploy, update from GitHub, status, logs, backups and restore, CSV export, password, port and domain changes. Every option is also a direct command (`./manage.sh help`).
 
 ## Everyday admin
 
