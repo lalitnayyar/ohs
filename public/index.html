@@ -371,11 +371,33 @@ dialog .panel { padding: 20px; }
   window.addEventListener("hashchange", () => show(location.hash.slice(1)));
   show(location.hash.slice(1));
 
+  // ---------- new version after an update ----------
+  // Reload quietly when nothing is being typed; otherwise show a banner so no input is lost.
+  function typing() {
+    if (S.picked) return true;
+    return ["uPhone", "uEmail", "uConfirm", "fName", "fPhone", "fEmail", "xName", "xPhone", "xEmail"].some((id) => $(id).value.trim()) || $("editDlg").open || $("loginDlg").open;
+  }
+  function checkVersion(v) {
+    if (!v) return false;
+    if (!S.version) { S.version = v; return false; }
+    if (v === S.version) return false;
+    if (!typing()) { location.reload(); return true; }
+    if (!$("newVersion")) {
+      const b = notice("info", "This page has been updated", "Save what you are doing, then tap Refresh.");
+      b.id = "newVersion";
+      const btn = el("button", { class: "btn btn-primary", type: "button" }, "Refresh"); btn.style.justifySelf = "start";
+      btn.addEventListener("click", () => location.reload()); b.append(btn);
+      document.querySelector("header").append(b);
+    }
+    return false;
+  }
+
   // ---------- data ----------
   async function refresh() {
     try {
       const [p, s] = await Promise.all([api("GET", "/api/participants"), api("GET", "/api/stats")]);
       if (!p.ok || !s.ok) throw 0;
+      if (checkVersion(s.data.version)) return;
       S.people = p.data.people.sort((a, b) => a.no - b.no); S.stats = s.data; S.loaded = true;
       if (S.token && !p.data.admin) { S.token = ""; try { sessionStorage.removeItem("ohs-admin"); } catch {} }
       S.admin = !!p.data.admin;

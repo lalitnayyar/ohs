@@ -37,6 +37,12 @@ const emailOk = (e) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(e);
 const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 120);
 const status = (p) => (!p.phone ? "need" : phoneOk(p.phone) ? "done" : "check");
 
+// Version of the page being served; the page reloads itself when this changes after an update.
+const APP_VERSION = (() => {
+  try { return crypto.createHash("sha256").update(fs.readFileSync(path.join(PUBLIC_DIR, "index.html"))).update(fs.readFileSync(__filename)).digest("hex").slice(0, 12); }
+  catch { return String(Date.now()); }
+})();
+
 // ---------- storage ----------
 let db = { people: [], log: [] };
 function load() {
@@ -124,6 +130,7 @@ function stats() {
     registered: all.filter((p) => p.source === "registered").length, onList: all.filter((p) => p.source === "list").length,
     duplicates: dupIds.size, recent,
     confirmed: all.filter((p) => p.confirmedAt).length,
+    version: APP_VERSION,
   };
 }
 
