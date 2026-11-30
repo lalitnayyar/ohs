@@ -5,6 +5,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { tablePdf } = require("./pdf");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -186,6 +187,20 @@ function isAdmin(req) {
   const b = crypto.createHash("sha256").update(ADMIN_PASSWORD).digest();
   return crypto.timingSafeEqual(a, b);
 }
+function exportRows(admin, filter) {
+  const label = { need: "Missing mobile", check: "Check number", done: "Complete" };
+  return [...db.people].sort((a, b) => a.no - b.no)
+    .filter((x) => filter === "missing" ? status(x) !== "done" : filter === "done" ? status(x) === "done" : true)
+    .map((x) => ({
+      no: x.no, name: x.name,
+      // spaced format keeps the leading 0 when the CSV is opened in Excel
+      mobile: admin ? (normPhone(x.phone).length === 9 ? "0" + normPhone(x.phone).replace(/^(\d{2})(\d{3})(\d{4})$/, "$1 $2 $3") : x.phone) : phoneHint(x),
+      email: admin ? x.email : maskEmail(x.email),
+      status: label[status(x)],
+      source: x.source === "list" ? "Original list" : "New registration",
+      updated: x.updatedAt ? new Date(x.updatedAt).toISOString().replace("T", " ").slice(0, 16) : "",
+    }));
+}
 const csvCell = (s) => { let t = String(s ?? ""); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
 
 // ---------- routes ----------
@@ -321,14 +336,38 @@ async function api(req, res, url) {
     return send(res, 200, { person: adminView(person) });
   }
 
-  if (m === "GET" && p === "/api/export.csv") {
-    if (!admin) return send(res, 401, { error: "Organiser password required." });
-    const label = { need: "Missing mobile", check: "Check number", done: "Complete" };
-    const lines = [["No", "Name", "Mobile", "Email", "Status", "Source", "Last updated"].map(csvCell).join(",")];
-    for (const x of [...db.people].sort((a, b) => a.no - b.no))
-      lines.push([x.no, x.name, x.phone, x.email, label[status(x)], x.source === "list" ? "Original list" : "New registration", x.updatedAt ? new Date(x.updatedAt).toISOString() : ""].map(csvCell).join(","));
-    res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="health-screening-participants.csv"', "Cache-Control": "no-store", ...SEC_HEADERS });
-    return res.end("﻿" + lines.join("\r\n"));
+  // Downloads for everyone: visitors get the same partly hidden details as on screen, organisers get full details.
+  const ex = p.match(/^\/api\/export\.(csv|pdf)$/);
+  if (m === "GET" && ex) {
+    if (!admin && limited(ip, "export", 20, 10 * 60000)) return send(res, 429, { error: "Too many downloads. Wait a few minutes." });
+    const rows = exportRows(admin, String(url.searchParams.get("filter") || "all"));
+    const stamp = new Date().toISOString().slice(0, 10);
+    const name = `health-screening-participants-${stamp}${admin ? "-full" : ""}`;
+    if (ex[1] === "csv") {
+      const head = ["No", "Name", "Mobile", "Email", "Status", "Source", "Last updated"];
+      const lines = [head.map(csvCell).join(",")].concat(rows.map((r) => [r.no, r.name, r.mobile, r.email, r.status, r.source, r.updated].map(csvCell).join(",")));
+      res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"`, "Cache-Control": "no-store", ...SEC_HEADERS });
+      return res.end("﻿" + lines.join("\r\n"));
+    }
+    const filterLabel = { missing: "Missing mobile", done: "Mobile on file" }[url.searchParams.get("filter")] || "All participants";
+    const when = new Date().toLocaleString("en-GB", { timeZone: process.env.TZ || "Asia/Dubai", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const STATUS_COLOR = { "Complete": "#17803d", "Missing mobile": "#a4570a", "Check number": "#b3261e" };
+    const pdf = tablePdf({
+      title: "Occupational Health Screening at RTA",
+      subtitle: `Participant list · ${filterLabel} · ${rows.length} participants · generated ${when}`,
+      footerNote: admin ? "Full details: organiser copy. Keep private." : "Mobile numbers and emails are partly hidden.",
+      columns: [
+        { title: "No", width: 34, key: "no" },
+        { title: "Name", width: 220, key: "name" },
+        { title: "Mobile", width: 112, key: "mobile" },
+        { title: "Email", width: 190, key: "email" },
+        { title: "Status", width: 100, key: "status", color: (r) => STATUS_COLOR[r.status] },
+        { title: "Source", width: 114, key: "source" },
+      ],
+      rows,
+    });
+    res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${name}.pdf"`, "Content-Length": pdf.length, "Cache-Control": "no-store", ...SEC_HEADERS });
+    return res.end(pdf);
   }
 
   return send(res, 404, { error: "Not found." });

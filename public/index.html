@@ -114,6 +114,8 @@ input[aria-invalid="true"] { border-color: var(--bad); background: var(--bad-sof
 .ask { margin: 0; font-weight: 600; font-size: 15px; }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .toolbar .search { flex: 1 1 240px; min-width: 0; }
+.dl { display: inline-flex; gap: 8px; }
+.dl .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button { appearance: none; border: 0; background: var(--surface); color: var(--muted); font: 500 13px var(--font-body); padding: 8px 12px; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -328,7 +330,10 @@ dialog .panel { padding: 20px; }
           <button type="button" data-f="missing" aria-pressed="false">Missing mobile</button>
           <button type="button" data-f="done" aria-pressed="false">Mobile on file</button>
         </div>
-        <button class="btn btn-ghost" id="exportBtn" type="button" hidden>Export CSV</button>
+        <div class="dl" role="group" aria-label="Download the list">
+          <button class="btn btn-ghost" id="dlCsv" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>CSV</button>
+          <button class="btn btn-ghost" id="dlPdf" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>PDF</button>
+        </div>
       </div>
       <div id="checkResult" aria-live="polite"></div>
       <div class="tablebox">
@@ -716,8 +721,9 @@ dialog .panel { padding: 20px; }
 
   // ---------- organiser ----------
   function renderAdmin() {
-    $("exportBtn").hidden = !S.admin; $("maskNote").hidden = S.admin;
-    $("listSub").textContent = S.admin ? "Organiser view: full details, edit, remove and CSV export." : "Search by name, or type a full mobile number or email to check whether it is already registered.";
+    $("maskNote").hidden = S.admin;
+    $("dlCsv").title = $("dlPdf").title = S.admin ? "Download with full details (organiser)" : "Download the list (mobile and email partly hidden)";
+    $("listSub").textContent = S.admin ? "Organiser view: full details, edit and remove. Downloads include full details." : "Search by name, or type a full mobile number or email to check whether it is already registered.";
     $("adminBtn").textContent = S.admin ? "Sign out (organiser)" : "Organiser sign-in";
   }
   $("adminBtn").addEventListener("click", () => {
@@ -749,13 +755,24 @@ dialog .panel { padding: 20px; }
     setTimeout(() => { if (btn.isConnected && btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = "Remove"; } }, 4000);
   }
   async function removeP(p) { const r = await api("DELETE", "/api/participants/" + p.id).catch(() => ({ ok: false })); if (!r.ok) { $("checkResult").textContent = ""; $("checkResult").append(notice("bad", "Couldn't remove " + p.name, "Try again.")); } refresh(); }
-  $("exportBtn").addEventListener("click", async () => {
-    const r = await fetch("/api/export.csv", { headers: { Authorization: "Bearer " + S.token } });
-    if (!r.ok) return;
-    const url = URL.createObjectURL(await r.blob());
-    const a = el("a", { href: url, download: "health-screening-participants.csv" }); document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  });
+  // Downloads follow the current filter; organisers get full details.
+  async function download(kind, btn) {
+    if (btn.classList.contains("loading")) return;
+    loading(btn, true);
+    try {
+      const h = S.token ? { Authorization: "Bearer " + S.token } : {};
+      const r = await fetch("/api/export." + kind + "?filter=" + encodeURIComponent(S.filter), { headers: h });
+      if (!r.ok) { let d = {}; try { d = await r.json(); } catch {} throw new Error(d.error || "Download failed. Try again."); }
+      const cd = r.headers.get("Content-Disposition") || "", m = cd.match(/filename="([^"]+)"/);
+      const url = URL.createObjectURL(await r.blob());
+      const a = el("a", { href: url, download: m ? m[1] : "participants." + kind }); document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      const box = $("checkResult"); box.textContent = ""; box.append(notice("bad", "Download didn't work", err.message));
+    } finally { loading(btn, false); }
+  }
+  $("dlCsv").addEventListener("click", () => download("csv", $("dlCsv")));
+  $("dlPdf").addEventListener("click", () => download("pdf", $("dlPdf")));
 
   refresh();
 })();
