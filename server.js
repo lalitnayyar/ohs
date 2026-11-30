@@ -105,10 +105,19 @@ function dupMessages(hit) {
 }
 
 // ---------- views ----------
-const mask4 = (p) => (p.phone ? normPhone(p.phone).slice(-4) : "");
+// Public hint shows the first 2 and last 2 digits only (e.g. "056 ••• ••79"), so it can't be used as proof.
+const phoneHint = (p) => { const d = normPhone(p.phone); if (!d) return ""; return d.length >= 6 ? "0" + d.slice(0, 2) + " ••• ••" + d.slice(-2) : "•••"; };
 const maskEmail = (e) => { if (!e) return ""; const [u, d] = e.split("@"); return (u ? u[0] : "") + "•••@" + (d || ""); };
 function publicView(p) {
-  return { id: p.id, no: p.no, name: p.name, status: status(p), phoneLast4: mask4(p), email: maskEmail(p.email), source: p.source, updatedAt: p.updatedAt, confirmedAt: p.confirmedAt || 0 };
+  return { id: p.id, no: p.no, name: p.name, status: status(p), phoneHint: phoneHint(p), email: maskEmail(p.email), hasEmail: !!p.email, source: p.source, updatedAt: p.updatedAt, confirmedAt: p.confirmedAt || 0 };
+}
+// Proving it's you = typing the full mobile number that is on file. Wrong tries are limited per name.
+const ownsPhone = (p, typed) => { const t = normPhone(typed); return !!t && phoneOk(p.phone) && t === normPhone(p.phone); };
+const proofFails = new Map();
+function lockedOut(id) { const f = proofFails.get(id); return !!f && f.n >= 5 && Date.now() < f.until; }
+function failedProof(id) {
+  const now = Date.now(), f = proofFails.get(id);
+  if (!f || now > f.until) proofFails.set(id, { n: 1, until: now + 3600 * 1000 }); else f.n++;
 }
 function adminView(p) {
   return { ...publicView(p), phone: p.phone, email: p.email, createdAt: p.createdAt, updatedBy: p.updatedBy };
@@ -216,12 +225,12 @@ async function api(req, res, url) {
     else if (!hasValidPhone) errors.phone = "Enter your mobile number.";
     if (email && !emailOk(email)) errors.email = "Enter a valid email, or leave it empty.";
     if (!phone && !email) errors.email = errors.email || "Enter a mobile number or an email to save.";
-    // changing a number that is already on file needs its last 4 digits
-    if (!admin && phone && hasValidPhone && normPhone(phone) !== normPhone(person.phone)) {
-      if (String(b.confirmLast4 || "") !== mask4(person)) errors.confirmLast4 = "Enter the last 4 digits of the number already on file.";
-    }
-    if (!admin && email && person.email && normEmail(email) !== person.email && hasValidPhone && String(b.confirmLast4 || "") !== mask4(person)) {
-      errors.confirmLast4 = "Enter the last 4 digits of the mobile number on file to change the email.";
+    // changing details already on file needs the current full mobile number
+    const changingPhone = phone && hasValidPhone && normPhone(phone) !== normPhone(person.phone);
+    const changingEmail = email && person.email && normEmail(email) !== person.email && hasValidPhone;
+    if (!admin && (changingPhone || changingEmail)) {
+      if (lockedOut(person.id)) return send(res, 429, { error: "Too many wrong numbers for this name. Try again in an hour, or ask the organiser." });
+      if (!ownsPhone(person, b.currentPhone)) { failedProof(person.id); errors.currentPhone = "Enter the mobile number that is on file now, so we know it's you."; }
     }
     if (Object.keys(errors).length) return send(res, 400, { errors });
     const dup = dupMessages(findDup({ phone, email }, person.id));
@@ -233,6 +242,22 @@ async function api(req, res, url) {
     addLog("updated", person, person.updatedBy);
     await save();
     return send(res, 200, { person: admin ? adminView(person) : publicView(person) });
+  }
+
+  // participant proves it's them (full current mobile) and gets their real details to edit
+  mm = p.match(/^\/api\/participants\/([0-9a-f-]{36})\/unlock$/);
+  if (m === "POST" && mm) {
+    if (!admin && limited(ip, "unlock", 15, 10 * 60000)) return send(res, 429, { error: "Too many tries from this connection. Wait a few minutes." });
+    const person = db.people.find((x) => x.id === mm[1]);
+    if (!person) return send(res, 404, { error: "This name is no longer on the list. Refresh the page." });
+    if (!admin && lockedOut(person.id)) return send(res, 429, { error: "Too many wrong numbers for this name. Try again in an hour, or ask the organiser." });
+    const b = await readJson(req);
+    if (!admin && !ownsPhone(person, b.currentPhone)) {
+      failedProof(person.id);
+      return send(res, 400, { errors: { currentPhone: "That number doesn't match the one on file. Check it and try again." } });
+    }
+    proofFails.delete(person.id);
+    return send(res, 200, { phone: person.phone, email: person.email });
   }
 
   // participant confirms the details on file are correct

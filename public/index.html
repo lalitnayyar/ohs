@@ -134,7 +134,44 @@ footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wr
 dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--surface); color: var(--ink); width: min(520px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(0,0,0,.4); }
 dialog .panel { padding: 20px; }
-@media (prefers-reduced-motion: no-preference) { .notice, .picked { animation: rise .2s ease-out; } @keyframes rise { from { transform: translateY(4px); opacity: .6; } to { transform: none; opacity: 1; } } }
+.onfile dd .real { font-weight: 600; color: var(--ink); }
+.notice.ok { grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+.notice.ok .tick { grid-row: span 2; width: 30px; height: 30px; }
+.notice.ok .tick circle { fill: var(--ok); }
+.notice.ok .tick path { fill: none; stroke: var(--ok-soft); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.btn.loading { position: relative; color: transparent !important; pointer-events: none; }
+.btn.loading::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--accent-ink); border-right-color: transparent; animation: spin .7s linear infinite; }
+.btn-ghost.loading::after { border-color: var(--ink); border-right-color: transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Motion: only for people whose device allows it */
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .tab, .results button, .seg button, input { transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .12s ease; }
+  .btn:active, .results button:active { transform: scale(.97); }
+  .btn-primary:hover { box-shadow: 0 4px 14px -4px var(--accent); }
+  .tab { position: relative; }
+  input:focus-visible { box-shadow: 0 0 0 4px var(--accent-soft); }
+  [data-panel].enter { animation: panelIn .32s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes panelIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .results li { animation: itemIn .28s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+  @keyframes itemIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+  .picked.enter, .askbox.enter, #updForm.enter, .onfile.enter { animation: popIn .34s cubic-bezier(.2,.8,.2,1.1) both; }
+  @keyframes popIn { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+  .notice { animation: rise .3s ease-out both; }
+  @keyframes rise { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .notice.ok .tick circle { transform-origin: center; animation: tickPop .4s cubic-bezier(.2,.9,.3,1.4) both; }
+  .notice.ok .tick path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: tickDraw .35s .25s ease-out forwards; }
+  @keyframes tickPop { from { transform: scale(0); } to { transform: scale(1); } }
+  @keyframes tickDraw { to { stroke-dashoffset: 0; } }
+  .shake { animation: shake .42s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+  .tile { transition: transform .2s ease, box-shadow .2s ease; }
+  .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 18px -10px rgba(0,0,0,.35); }
+  .bar span { transition: width .9s cubic-bezier(.2,.7,.2,1); }
+  .pill.done { animation: pillIn .4s ease-out both; }
+  @keyframes pillIn { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+  .chip { transition: color .3s ease; }
+}
 </style>
 </head>
 <body>
@@ -213,6 +250,20 @@ dialog .panel { padding: 20px; }
             <button class="btn btn-ghost" id="editBtn" type="button">Update my details</button>
           </div>
         </div>
+        <form id="unlockForm" class="askbox" novalidate hidden>
+          <p class="ask">First, confirm it's you</p>
+          <div class="field">
+            <label for="uCurrent">Your mobile number on file</label>
+            <input type="tel" id="uCurrent" inputmode="tel" autocomplete="tel" placeholder="05X XXX XXXX" maxlength="20" style="max-width:280px">
+            <span class="hint">Type the full number shown above as <span id="uCurrentHint"></span>. Then you can see and change your details.</span>
+            <div class="err" id="euCurrent"></div>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" id="unlockBtn" type="submit">Show my details</button>
+            <button class="btn btn-ghost" id="unlockCancel" type="button">Cancel</button>
+          </div>
+          <p class="hint">Lost that number? Ask the organiser to update it for you.</p>
+        </form>
         <form id="updForm" novalidate hidden>
           <p class="ask" id="formAsk"></p>
           <div class="row2">
@@ -228,12 +279,6 @@ dialog .panel { padding: 20px; }
               <span class="hint" id="uEmailHint"></span>
               <div class="err" id="euEmail"></div>
             </div>
-          </div>
-          <div class="field" id="uConfirmField" hidden>
-            <label for="uConfirm">Last 4 digits of the mobile number on file</label>
-            <input type="text" id="uConfirm" inputmode="numeric" maxlength="4" placeholder="e.g. 4567" style="max-width:160px">
-            <span class="hint">Needed to change details already on file, so nobody else can change yours.</span>
-            <div class="err" id="euConfirm"></div>
           </div>
           <div class="actions">
             <button class="btn btn-primary" id="updBtn" type="submit">Save my details</button>
@@ -342,7 +387,34 @@ dialog .panel { padding: 20px; }
     for (const k of kids) if (k != null) n.append(k.nodeType ? k : document.createTextNode(String(k)));
     return n;
   }
-  const notice = (kind, title, body) => { const n = el("div", { class: "notice " + kind }, el("strong", null, title)); if (body) n.append(el("span", null, body)); return n; };
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function tickIcon() {
+    const s = document.createElementNS(SVGNS, "svg"); s.setAttribute("viewBox", "0 0 30 30"); s.setAttribute("class", "tick"); s.setAttribute("aria-hidden", "true");
+    const c = document.createElementNS(SVGNS, "circle"); c.setAttribute("cx", "15"); c.setAttribute("cy", "15"); c.setAttribute("r", "15");
+    const p = document.createElementNS(SVGNS, "path"); p.setAttribute("d", "M8.5 15.5l4.2 4.2 8.8-9");
+    s.append(c, p); return s;
+  }
+  const notice = (kind, title, body) => {
+    const n = el("div", { class: "notice " + kind });
+    if (kind === "ok") n.append(tickIcon());
+    n.append(el("strong", null, title)); if (body) n.append(el("span", null, body)); return n;
+  };
+
+  // ---------- motion helpers (all respect "reduce motion") ----------
+  const motionOk = () => !window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function replay(node, cls = "enter") { if (!node || !motionOk()) return; node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
+  function show$(id) { const n = $(id); const was = n.hidden; n.hidden = false; if (was) replay(n); }
+  function toggle$(id, on) { const n = $(id); if (on && n.hidden) { n.hidden = false; replay(n); } else if (!on) n.hidden = true; }
+  function shake(node) { replay(node, "shake"); }
+  function loading(btn, on) { btn.classList.toggle("loading", on); btn.disabled = on; btn.setAttribute("aria-busy", on ? "true" : "false"); }
+  const counted = new WeakMap();
+  function countTo(node, to) {
+    to = Number(to) || 0; const from = counted.has(node) ? counted.get(node) : 0; counted.set(node, to);
+    if (!motionOk() || from === to) { node.textContent = to; return; }
+    const t0 = performance.now(), dur = from === 0 ? 900 : 500;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); node.textContent = Math.round(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
   function highlight(text, q) {
     const f = document.createDocumentFragment(); const i = q ? fold(text).indexOf(fold(q)) : -1;
     if (i < 0) { f.append(text); return f; }
@@ -362,7 +434,7 @@ dialog .panel { padding: 20px; }
   function show(view) {
     if (!VIEWS.includes(view)) view = "dashboard";
     document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
-    document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== view; });
+    document.querySelectorAll("[data-panel]").forEach((p) => { const on = p.dataset.panel === view; if (on && p.hidden) { p.hidden = false; replay(p); } else if (!on) p.hidden = true; });
     if (location.hash.slice(1) !== view) history.replaceState(null, "", "#" + view);
     if (view === "update") setTimeout(() => $("fFind").focus(), 0);
   }
@@ -375,7 +447,7 @@ dialog .panel { padding: 20px; }
   // Reload quietly when nothing is being typed; otherwise show a banner so no input is lost.
   function typing() {
     if (S.picked) return true;
-    return ["uPhone", "uEmail", "uConfirm", "fName", "fPhone", "fEmail", "xName", "xPhone", "xEmail"].some((id) => $(id).value.trim()) || $("editDlg").open || $("loginDlg").open;
+    return ["uPhone", "uEmail", "uCurrent", "fName", "fPhone", "fEmail", "xName", "xPhone", "xEmail"].some((id) => $(id).value.trim()) || $("editDlg").open || $("loginDlg").open;
   }
   function checkVersion(v) {
     if (!v) return false;
@@ -413,17 +485,17 @@ dialog .panel { padding: 20px; }
   function renderDash() {
     const s = S.stats; if (!s) return;
     const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
-    $("tTotal").textContent = s.total; $("tTotalS").textContent = s.onList + " on list · " + s.registered + " new";
-    $("tPhone").textContent = s.done; $("tPhoneS").textContent = pct + "% of participants";
-    $("tMissing").textContent = s.need; $("tEmail").textContent = s.email;
+    countTo($("tTotal"), s.total); $("tTotalS").textContent = s.onList + " on list · " + s.registered + " new";
+    countTo($("tPhone"), s.done); $("tPhoneS").textContent = pct + "% of participants";
+    countTo($("tMissing"), s.need); countTo($("tEmail"), s.email);
     $("mPct").textContent = s.done + " of " + s.total + " · " + pct + "%";
     $("bList").style.width = s.total ? (s.fromList / s.total * 100) + "%" : "0";
     $("bAdded").style.width = s.total ? (s.added / s.total * 100) + "%" : "0";
-    $("kList").textContent = s.onList; $("kAdded").textContent = s.added; $("kReg").textContent = s.registered; $("kCheck").textContent = s.check;
+    countTo($("kList"), s.onList); countTo($("kAdded"), s.added); countTo($("kReg"), s.registered); countTo($("kCheck"), s.check);
     const ul = $("recent"); ul.textContent = "";
     if (!s.recent.length) ul.append(el("li", null, el("span", { class: "dash" }, "No updates yet. Numbers people add will show here.")));
     const verb = { updated: " updated details", confirmed: " confirmed details", registered: " registered", edited: " was edited by an organiser", removed: " was removed by an organiser" };
-    $("kConf").textContent = s.confirmed ?? 0;
+    countTo($("kConf"), s.confirmed ?? 0);
     for (const r of s.recent) ul.append(el("li", null, el("span", null, r.name + (verb[r.type] || "")), el("span", null, ago(r.at))));
   }
 
@@ -436,14 +508,18 @@ dialog .panel { padding: 20px; }
   }
   function renderFinder() {
     const ul = $("findResults"), q = $("fFind").value.trim(), em = $("findEmpty");
-    ul.textContent = ""; em.hidden = true;
-    if (S.picked || !S.loaded || q.replace(/\s/g, "").length < 2) return;
+    em.hidden = true;
+    if (S.picked || !S.loaded || q.replace(/\s/g, "").length < 2) { ul.textContent = ""; S.lastHits = ""; return; }
     const hits = S.people.map((p) => ({ p, s: score(p.name, q) })).filter((x) => x.s >= 0).sort((a, b) => b.s - a.s || a.p.no - b.p.no).slice(0, 8);
+    const key = q + "|" + hits.map(({ p }) => p.id + p.status).join(",");
+    if (key === S.lastHits) return;   // same matches: keep the list (and its focus) as it is
+    S.lastHits = key; ul.textContent = "";
     if (!hits.length) { em.hidden = false; em.textContent = "No name matches “" + q + "”. Check the spelling, or use New registration."; return; }
-    for (const { p } of hits) {
+    hits.forEach(({ p }, i) => {
       const b = el("button", { type: "button", role: "option" }, el("span", null, el("span", { class: "no" }, "#" + p.no), highlight(p.name, q.split(/\s+/)[0])), el("span", { class: "pill " + p.status }, LABEL[p.status]));
-      b.addEventListener("click", () => pick(p.id)); ul.append(el("li", null, b));
-    }
+      b.addEventListener("click", () => pick(p.id));
+      const li = el("li", null, b); li.style.setProperty("--i", i); ul.append(li);
+    });
   }
   $("fFind").addEventListener("input", () => { $("updResult").textContent = ""; S.picked = null; $("picked").hidden = true; renderFinder(); });
   $("fFind").addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { const f = $("findResults").querySelector("button"); if (f) { e.preventDefault(); f.focus(); } } if (e.key === "Enter") e.preventDefault(); });
@@ -453,66 +529,96 @@ dialog .panel { padding: 20px; }
     if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? bs[i - 1] : $("fFind")).focus(); }
   });
   const current = () => S.people.find((p) => p.id === S.picked);
+  // S.view: "ask" (confirm or update), "unlock" (prove it's you), "edit" (form). S.unlocked holds real details after proof.
   function pick(id) {
-    S.picked = id; S.editing = false;
+    S.picked = id; S.unlocked = null;
+    const p = current();
+    S.view = complete(p) ? "ask" : "edit";
     $("findResults").textContent = ""; $("updResult").textContent = "";
-    $("uPhone").value = ""; $("uEmail").value = ""; $("uConfirm").value = ""; setErr({}, "u");
-    renderPicked(); $("picked").hidden = false;
-    const p = current(); (p.status === "done" ? $("confirmBtn") : $("uPhone")).focus();
-    $("picked").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    ["uPhone", "uEmail", "uCurrent"].forEach((i) => { $(i).value = ""; });
+    setErr({}, "u");
+    renderPicked(); show$("picked");
+    (complete(p) ? $("confirmBtn") : $("uPhone")).focus({ preventScroll: true });
+    $("picked").scrollIntoView({ block: "nearest", behavior: motionOk() ? "smooth" : "auto" });
   }
-  const complete = (p) => p.status === "done";
-  function needLast4() {
-    const p = current(); if (!p || S.admin || !complete(p)) return false;
-    return !!$("uPhone").value.trim() || (!!$("uEmail").value.trim() && !!p.email);
-  }
+  const complete = (p) => p && p.status === "done";
   function renderPicked() {
     const p = current(); if (!p) { $("picked").hidden = true; S.picked = null; return; }
+    const u = S.unlocked && S.unlocked.id === p.id ? S.unlocked : null;
     $("pName").textContent = p.name;
     $("pStatus").textContent = ""; $("pStatus").append(el("span", { class: "pill " + p.status }, LABEL[p.status]));
-    // details on file
+    // details on file: real values once the person has proved it's them, otherwise a hint
     const ph = $("pPhone"); ph.textContent = "";
-    if (p.status === "need") ph.append(el("span", { class: "pill need" }, "missing"));
-    else if (p.status === "check") ph.append("••• •• " + p.phoneLast4, el("span", { class: "pill check" }, "incomplete"));
-    else ph.append("••• •• " + p.phoneLast4);
+    if (u) ph.append(el("strong", { class: "real" }, pretty(u.phone)));
+    else if (p.status === "need") ph.append(el("span", { class: "pill need" }, "missing"));
+    else if (p.status === "check") ph.append(p.phoneHint, el("span", { class: "pill check" }, "incomplete"));
+    else ph.append(p.phoneHint);
+    if (p.confirmedAt) ph.append(el("span", { class: "pill done" }, "confirmed"));
     const em = $("pEmail"); em.textContent = "";
-    em.append(p.email ? p.email : el("span", { class: "dash" }, "not added (optional)"));
-    if (p.confirmedAt) em.parentElement.querySelector("#pPhone").append(el("span", { class: "pill done" }, "confirmed"));
-    // question or form
-    const editing = !complete(p) || S.editing;
-    $("pAskBox").hidden = editing;
-    $("updForm").hidden = !editing;
-    $("pAsk").textContent = p.email ? "Are these details correct?" : "Is this mobile number correct? You can also add an email.";
+    if (u) em.append(u.email ? el("strong", { class: "real" }, u.email) : el("span", { class: "dash" }, "not added (optional)"));
+    else em.append(p.email ? p.email : el("span", { class: "dash" }, "not added (optional)"));
+
+    const view = complete(p) ? S.view : "edit";
+    toggle$("pAskBox", view === "ask");
+    toggle$("unlockForm", view === "unlock");
+    toggle$("updForm", view === "edit");
+    $("pAsk").textContent = p.hasEmail ? "Are these details correct?" : "Is this mobile number correct? You can also add an email.";
+    $("uCurrentHint").textContent = p.phoneHint || "";
     $("editCancelBtn").hidden = !complete(p);
     if (complete(p)) {
-      $("formAsk").textContent = "Update only what has changed. Leave a box empty to keep what is on file.";
-      $("uPhoneLabel").textContent = "New mobile number";
-      $("uPhoneHint").textContent = "Leave empty to keep the number ending " + p.phoneLast4 + ".";
-      $("uPhone").placeholder = "05X XXX XXXX";
+      $("formAsk").textContent = "Check your details. Change anything that's wrong, then tap Save.";
+      $("uPhoneLabel").textContent = "Mobile number";
+      $("uPhoneHint").textContent = "";
+      $("uEmailHint").textContent = "";
     } else {
       $("formAsk").textContent = p.status === "check" ? "The mobile number on file looks incomplete. Please enter your full number." : "Please add your mobile number. Email is optional.";
       $("uPhoneLabel").textContent = "Mobile number";
       $("uPhoneHint").textContent = "";
+      $("uEmailHint").textContent = p.hasEmail ? "An email is already on file. Leave this empty to keep it." : "";
     }
-    $("uEmailLabel").textContent = ""; $("uEmailLabel").append(p.email ? "New email " : "Email ", el("span", { class: "opt" }, "(optional)"));
-    $("uEmailHint").textContent = p.email ? "Leave empty to keep " + p.email + "." : "";
-    $("uConfirmField").hidden = !needLast4();
+    $("uEmailLabel").textContent = ""; $("uEmailLabel").append("Email ", el("span", { class: "opt" }, "(optional)"));
   }
-  ["uPhone", "uEmail"].forEach((id) => $(id).addEventListener("input", () => { $("uConfirmField").hidden = !needLast4(); }));
-  $("editBtn").addEventListener("click", () => { S.editing = true; $("updResult").textContent = ""; renderPicked(); $("uPhone").focus(); });
-  $("editCancelBtn").addEventListener("click", () => { S.editing = false; $("uPhone").value = ""; $("uEmail").value = ""; $("uConfirm").value = ""; setErr({}, "u"); renderPicked(); });
+  function openEditor(u) {
+    S.unlocked = u; S.view = "edit";
+    $("uPhone").value = u.phone ? pretty(u.phone) : ""; $("uEmail").value = u.email || "";
+    setErr({}, "u"); renderPicked(); $("uPhone").focus();
+  }
+  $("editBtn").addEventListener("click", () => {
+    const p = current(); $("updResult").textContent = "";
+    if (S.admin) { openEditor({ id: p.id, phone: p.phone || "", email: p.email || "", current: p.phone || "" }); return; }
+    S.view = "unlock"; $("uCurrent").value = ""; setErr({}, "u"); renderPicked(); $("uCurrent").focus();
+  });
+  $("unlockCancel").addEventListener("click", () => { S.view = "ask"; setErr({}, "u"); renderPicked(); $("editBtn").focus(); });
+  $("editCancelBtn").addEventListener("click", () => { S.view = "ask"; S.unlocked = null; $("uPhone").value = ""; $("uEmail").value = ""; setErr({}, "u"); renderPicked(); });
+  $("unlockForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const p = current(); if (!p || busy) return;
+    const typed = $("uCurrent").value.trim();
+    if (!phoneOk(typed)) { setErr({ currentPhone: "Type your full mobile number, for example 050 123 4567." }, "u"); shake($("unlockForm")); return; }
+    busy = true; loading($("unlockBtn"), true);
+    const r = await api("POST", "/api/participants/" + p.id + "/unlock", { currentPhone: typed }).catch(() => ({ ok: false, status: 0, data: {} }));
+    busy = false; loading($("unlockBtn"), false);
+    if (r.ok) { openEditor({ id: p.id, phone: r.data.phone || "", email: r.data.email || "", current: typed }); return; }
+    if (r.data.errors) setErr(r.data.errors, "u");
+    shake($("unlockForm"));
+    const m = failMsg(r); $("updResult").textContent = ""; if (m) $("updResult").append(m);
+  });
   $("confirmBtn").addEventListener("click", async () => {
     const p = current(); if (!p || busy) return;
-    busy = true; $("confirmBtn").disabled = true;
+    busy = true; loading($("confirmBtn"), true);
     const r = await api("POST", "/api/participants/" + p.id + "/confirm").catch(() => ({ ok: false, status: 0, data: {} }));
-    busy = false; $("confirmBtn").disabled = false;
+    busy = false; loading($("confirmBtn"), false);
     const out = $("updResult"); out.textContent = "";
-    if (r.ok) { out.append(notice("ok", "Thank you, " + p.name, "Your details are confirmed. Nothing else to do.")); S.picked = null; $("picked").hidden = true; $("fFind").value = ""; refresh(); return; }
-    const m = failMsg(r); if (m) out.append(m); else out.append(notice("bad", "Not confirmed", (r.data.errors && r.data.errors.phone) || "Try again."));
+    if (r.ok) { done(out, "Thank you, " + p.name, "Your details are confirmed. Nothing else to do."); return; }
+    const m = failMsg(r); out.append(m || notice("bad", "Not confirmed", (r.data.errors && r.data.errors.phone) || "Try again."));
   });
-  $("updCancel").addEventListener("click", () => { S.picked = null; $("picked").hidden = true; $("fFind").value = ""; $("fFind").focus(); renderFinder(); });
+  function done(out, title, body) {
+    out.textContent = ""; out.append(notice("ok", title, body));
+    S.picked = null; S.unlocked = null; $("picked").hidden = true; $("fFind").value = ""; refresh();
+    out.scrollIntoView({ block: "nearest", behavior: motionOk() ? "smooth" : "auto" });
+  }
+  $("updCancel").addEventListener("click", () => { S.picked = null; S.unlocked = null; $("picked").hidden = true; $("fFind").value = ""; $("fFind").focus(); renderFinder(); });
 
-  const ERRMAP = { u: { phone: ["uPhone", "euPhone"], email: ["uEmail", "euEmail"], confirmLast4: ["uConfirm", "euConfirm"] }, f: { name: ["fName", "eName"], phone: ["fPhone", "ePhone"], email: ["fEmail", "eEmail"] }, x: { name: ["xName", "exName"], phone: ["xPhone", "exPhone"], email: ["xEmail", "exEmail"] } };
+  const ERRMAP = { u: { phone: ["uPhone", "euPhone"], email: ["uEmail", "euEmail"], currentPhone: ["uCurrent", "euCurrent"] }, f: { name: ["fName", "eName"], phone: ["fPhone", "ePhone"], email: ["fEmail", "eEmail"] }, x: { name: ["xName", "exName"], phone: ["xPhone", "exPhone"], email: ["xEmail", "exEmail"] } };
   function setErr(e, k) { for (const [f, [inp, er]] of Object.entries(ERRMAP[k])) { $(er).textContent = e[f] || ""; $(inp).setAttribute("aria-invalid", e[f] ? "true" : "false"); } }
   document.querySelectorAll("input").forEach((i) => i.addEventListener("input", () => { i.setAttribute("aria-invalid", "false"); const er = i.closest(".field")?.querySelector(".err"); if (er) er.textContent = ""; }));
   function failMsg(r) {
@@ -526,22 +632,26 @@ dialog .panel { padding: 20px; }
   $("updForm").addEventListener("submit", async (ev) => {
     ev.preventDefault(); const p = current(); if (!p || busy) return;
     const out = $("updResult"); out.textContent = "";
-    const phone = $("uPhone").value.trim(), email = $("uEmail").value.trim(), confirmLast4 = $("uConfirm").value.trim();
+    const u = S.unlocked && S.unlocked.id === p.id ? S.unlocked : null;
+    let phone = $("uPhone").value.trim(), email = $("uEmail").value.trim();
     const e = {};
-    if (!phone && !complete(p)) e.phone = "Enter your mobile number.";
-    else if (phone && !phoneOk(phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567.";
+    if (!phone) e.phone = "Enter your mobile number.";
+    else if (!phoneOk(phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567.";
     if (email && !validEmail(email)) e.email = "Enter a valid email, or leave it empty.";
-    if (complete(p) && !phone && !email) e.phone = "Enter a new mobile number or email, or tap Cancel.";
-    if (needLast4() && !/^\d{4}$/.test(confirmLast4)) e.confirmLast4 = "Enter the last 4 digits of the mobile number on file.";
-    setErr(e, "u"); if (Object.keys(e).some((k) => e[k])) return;
-    busy = true; $("updBtn").disabled = true; $("updBtn").textContent = "Saving…";
-    const r = await api("POST", "/api/participants/" + p.id + "/contact", { phone, email, confirmLast4 }).catch(() => ({ ok: false, status: 0, data: {} }));
-    busy = false; $("updBtn").disabled = false; $("updBtn").textContent = "Save my details";
-    if (r.ok) {
-      out.append(notice("ok", "Saved", "Thank you, " + p.name + ". Your details are now on the participant list."));
-      S.picked = null; $("picked").hidden = true; $("fFind").value = ""; refresh(); return;
+    if (u && !Object.keys(e).length) {
+      const samePhone = normPhone(phone) === normPhone(u.phone), sameEmail = email.toLowerCase() === (u.email || "");
+      if (!email && u.email) e.email = "To remove your email, ask the organiser. Or put it back to keep it.";
+      else if (samePhone && sameEmail) e.phone = "Nothing has changed. Tap Cancel to go back.";
+      if (samePhone) phone = "";
+      if (sameEmail) email = "";
     }
+    setErr(e, "u"); if (Object.keys(e).length) { shake($("updForm")); return; }
+    busy = true; loading($("updBtn"), true);
+    const r = await api("POST", "/api/participants/" + p.id + "/contact", { phone, email, currentPhone: u ? u.current : "" }).catch(() => ({ ok: false, status: 0, data: {} }));
+    busy = false; loading($("updBtn"), false);
+    if (r.ok) { done(out, "Saved", "Thank you, " + p.name + ". Your details are up to date."); return; }
     if (r.data.errors) setErr(r.data.errors, "u");
+    shake($("updForm"));
     const m = failMsg(r); if (m) out.append(m);
   });
 
@@ -552,12 +662,13 @@ dialog .panel { padding: 20px; }
     if (v.name.split(" ").filter(Boolean).length < 2) e.name = "Enter first and last name.";
     if (!v.phone) e.phone = "Enter a mobile number."; else if (!phoneOk(v.phone)) e.phone = "Enter a UAE mobile number, for example 050 123 4567.";
     if (v.email && !validEmail(v.email)) e.email = "Enter a valid email, or leave it empty.";
-    setErr(e, "f"); if (Object.keys(e).length) return;
-    busy = true; $("regBtn").disabled = true; $("regBtn").textContent = "Checking…";
+    setErr(e, "f"); if (Object.keys(e).length) { shake($("regForm")); return; }
+    busy = true; loading($("regBtn"), true);
     const r = await api("POST", "/api/participants", v).catch(() => ({ ok: false, status: 0, data: {} }));
-    busy = false; $("regBtn").disabled = false; $("regBtn").textContent = "Register";
+    busy = false; loading($("regBtn"), false);
     if (r.ok) { $("regForm").reset(); setErr({}, "f"); out.append(notice("ok", "Registered", v.name + " is now on the participant list.")); refresh(); return; }
     if (r.data.errors) setErr(r.data.errors, "f");
+    shake($("regForm"));
     const m = failMsg(r); if (m) out.append(m);
   });
 
@@ -578,7 +689,7 @@ dialog .panel { padding: 20px; }
     for (const p of rows) {
       const ph = el("td", { class: "mono" });
       if (p.status === "need") ph.append(el("span", { class: "pill need" }, "missing"));
-      else { ph.append(S.admin ? pretty(p.phone) : "••• •• " + p.phoneLast4); if (p.status === "check") ph.append(" ", el("span", { class: "pill check" }, "check")); }
+      else { ph.append(S.admin ? pretty(p.phone) : p.phoneHint); if (p.status === "check") ph.append(" ", el("span", { class: "pill check" }, "check")); }
       const tr = el("tr", null, el("td", { class: "num" }, String(p.no)), el("td", null, highlight(p.name, q)), ph,
         el("td", { class: "email" }, p.email || el("span", { class: "dash" }, "—")), el("td", { class: "src" }, SRC[p.source] || ""));
       if (S.admin) {
