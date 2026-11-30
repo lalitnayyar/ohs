@@ -63,30 +63,39 @@ admin_pw() { env_get ADMIN_PASSWORD; }
 local_port() { local p; p="$(env_get APP_PORT)"; echo "${p:-3000}"; }
 
 # ---------- commands ----------
+has_example_values() {
+  [[ "$(env_get ADMIN_PASSWORD)" == "change-me-please" || -z "$(env_get ADMIN_PASSWORD)" ]] && return 0
+  [[ "$(env_get MODE)" == caddy && ( "$(env_get DOMAIN)" == *example.com || -z "$(env_get DOMAIN)" ) ]] && return 0
+  return 1
+}
+
+cmd_configure() {
+  [[ -f .env ]] || cp .env.example .env
+  local pw mode domain port
+  read -rsp "Organiser password (min 8 characters): " pw; echo
+  [[ ${#pw} -ge 8 ]] || die "Password too short."
+  [[ "$pw" =~ ^[A-Za-z0-9._@#%+!-]+$ ]] || die "Use only letters, digits and . _ @ # % + ! - in the password."
+  env_set ADMIN_PASSWORD "$pw"
+  say "How should people reach the site?"
+  say "  1) caddy  - HTTPS with your own domain on ports 80/443 (recommended)"
+  say "  2) direct - plain HTTP on a port, no domain needed"
+  say "  3) proxy  - you already run nginx/Traefik in front"
+  read -rp "Choose 1, 2 or 3 [1]: " mode
+  case "${mode:-1}" in
+    1) env_set MODE caddy; read -rp "Domain name pointing to this VPS (e.g. ohs.example.com): " domain; [[ -n "$domain" ]] || die "A domain is needed for HTTPS."; env_set DOMAIN "$domain" ;;
+    2) env_set MODE direct; read -rp "Port [3000]: " port; env_set APP_PORT "${port:-3000}" ;;
+    3) env_set MODE proxy; read -rp "Local port for your proxy to forward to [3000]: " port; env_set APP_PORT "${port:-3000}" ;;
+    *) die "Unknown choice." ;;
+  esac
+  chmod 600 .env
+  ok "Saved settings to .env"
+}
+
 cmd_setup() {
   need_docker; compose_cmd >/dev/null
-  if [[ -f .env ]]; then warn ".env already exists; keeping it. Use './manage.sh password' or edit .env to change settings."
-  else
-    cp .env.example .env
-    local pw mode domain port
-    read -rsp "Organiser password (min 8 characters): " pw; echo
-    [[ ${#pw} -ge 8 ]] || die "Password too short."
-    [[ "$pw" =~ ^[A-Za-z0-9._@#%+!-]+$ ]] || die "Use only letters, digits and . _ @ # % + ! - in the password."
-    env_set ADMIN_PASSWORD "$pw"
-    say "How should people reach the site?"
-    say "  1) caddy  - HTTPS with your own domain on ports 80/443 (recommended)"
-    say "  2) direct - plain HTTP on a port, no domain needed"
-    say "  3) proxy  - you already run nginx/Traefik in front"
-    read -rp "Choose 1, 2 or 3 [1]: " mode
-    case "${mode:-1}" in
-      1) env_set MODE caddy; read -rp "Domain name pointing to this VPS (e.g. ohs.example.com): " domain; [[ -n "$domain" ]] || die "A domain is needed for HTTPS."; env_set DOMAIN "$domain" ;;
-      2) env_set MODE direct; read -rp "Port [3000]: " port; env_set APP_PORT "${port:-3000}" ;;
-      3) env_set MODE proxy; read -rp "Local port for your proxy to forward to [3000]: " port; env_set APP_PORT "${port:-3000}" ;;
-      *) die "Unknown choice." ;;
-    esac
-    chmod 600 .env
-    ok "Saved settings to .env"
-  fi
+  if [[ ! -f .env ]]; then cmd_configure
+  elif has_example_values; then warn ".env still has the example password or domain. Let's set them now."; cmd_configure
+  else ok ".env is already configured (change it any time with ./manage.sh configure)."; fi
   fix_perms
   if [[ ! -f seed/roster.json && ! -f data/db.json ]]; then
     warn "No participant list yet. Copy it to seed/roster.json (see README), or the site starts empty."
@@ -95,7 +104,10 @@ cmd_setup() {
 }
 
 cmd_deploy() {
-  need_docker; need_env; fix_perms
+  need_docker; need_env
+  has_example_values && die ".env still has the example password or domain. Run: ./manage.sh configure"
+  [[ -f seed/roster.json || -f data/db.json ]] || warn "No participant list (seed/roster.json): the site will start EMPTY. Stop and run ./manage.sh seed FILE first if that's not what you want."
+  fix_perms
   [[ -f data/db.json ]] && cmd_backup quiet || true
   say "Building and starting containers…"
   dc up -d --build --remove-orphans
@@ -223,7 +235,8 @@ cmd_help() {
 Occupational Health Screening site, admin commands
 
 First time
-  setup               Check Docker, choose password, domain/port, create .env
+  setup               Check Docker and create .env (asks password, domain or port)
+  configure           Change password, HTTPS domain or port in .env
   seed FILE           Copy the participant list (roster.json) into place
   deploy              Build and start the site (also rebuilds after changes)
 
@@ -255,7 +268,7 @@ EOF
 }
 
 case "${1:-help}" in
-  setup) cmd_setup ;;            deploy) cmd_deploy ;;          update|pull) cmd_update ;;
+  setup) cmd_setup ;;            configure) cmd_configure ;;    deploy) cmd_deploy ;;          update|pull) cmd_update ;;
   start) cmd_start ;;            stop) cmd_stop ;;              restart) cmd_restart ;;
   down) cmd_down ;;              status) cmd_status ;;          logs) shift; cmd_logs "${1:-}" ;;
   shell) cmd_shell ;;            backup) cmd_backup ;;          backups) cmd_backups ;;
