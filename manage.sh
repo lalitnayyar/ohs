@@ -157,7 +157,13 @@ cmd_setup() {
 cmd_deploy() {
   need_docker; need_env
   has_example_values && die ".env still has the example password or domain. Run: ./manage.sh configure"
-  [[ -f seed/roster.json || -f data/db.json ]] || warn "No participant list (seed/roster.json): the site will start EMPTY. Stop and run ./manage.sh seed FILE first if that's not what you want."
+  if [[ ! -f seed/roster.json && ! -f data/db.json ]]; then
+    warn "No participant list at $APP_DIR/seed/roster.json, so the site would start EMPTY."
+    if [[ -t 0 ]]; then
+      local a; read -rp "Start empty anyway? [y/N]: " a
+      [[ "$a" =~ ^[Yy] ]] || die "Stopped. Copy the list to $APP_DIR/seed/roster.json (or use menu 12), then deploy again."
+    fi
+  fi
   fix_perms
   ensure_port
   [[ -f data/db.json ]] && cmd_backup quiet || true
