@@ -137,6 +137,20 @@ dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; backgro
 dialog::backdrop { background: rgba(0,0,0,.4); }
 dialog .panel { padding: 20px; }
 dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
+#impText { width: 100%; min-height: 220px; resize: vertical; font: 13.5px/1.5 var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 12px; }
+#impText:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.impdraft { display: grid; gap: 14px; }
+.impsum { display: flex; flex-wrap: wrap; gap: 8px; }
+.impsum .chip b { color: var(--ink); font-weight: 600; }
+.imptable td:first-child, .imptable th:first-child { width: 34px; text-align: center; }
+.imptable input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+.imptable tr.off td:not(:first-child) { opacity: .55; }
+.imptable .old { text-decoration: line-through; color: var(--muted); }
+.imptable .arrow { color: var(--muted); padding: 0 4px; }
+.imptable td.note { font-size: 12.5px; color: var(--muted); max-width: 320px; }
+.imptable .match { display: block; font-size: 12px; color: var(--muted); }
+.pill.new { background: var(--accent-soft); color: var(--accent); }
+.pill.same { background: var(--surface-2); color: var(--muted); }
 #textOut { width: 100%; height: min(55vh, 460px); resize: vertical; font: 13.5px/1.5 var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 12px; white-space: pre; overflow: auto; }
 .onfile dd .real { font-weight: 600; color: var(--ink); }
 .notice.ok { grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
@@ -193,6 +207,7 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
       <button class="tab" role="tab" data-view="update" aria-selected="false">Add my number</button>
       <button class="tab" role="tab" data-view="register" aria-selected="false">New registration</button>
       <button class="tab" role="tab" data-view="list" aria-selected="false">Participant list</button>
+      <button class="tab" role="tab" data-view="import" aria-selected="false" id="tabImport" hidden>Import list</button>
     </div>
 
     <section class="panel" data-panel="dashboard" role="tabpanel">
@@ -320,6 +335,38 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
         <div class="actions"><button class="btn btn-primary" id="regBtn" type="submit">Register</button></div>
       </form>
       <div id="regResult" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" data-panel="import" role="tabpanel" hidden>
+      <div><h2>Import list</h2></div>
+      <p class="sub">Paste a list, for example the WhatsApp “Interested students” message. You'll see a draft of the changes first; nothing is saved until you apply it.</p>
+      <div id="impLocked" class="notice info" hidden><strong>Organisers only</strong><span>Use “Organiser sign-in” at the bottom of the page.</span></div>
+      <div id="impBody">
+        <div class="field">
+          <label for="impText">Pasted list</label>
+          <textarea id="impText" spellcheck="false" placeholder="1. Full Name – +971501234567&#10;2. Another Name 0501234567&#10;3. Name without a number"></textarea>
+          <span class="hint">One person per numbered line. Numbers can be +971…, 05…, after a dash, after a space, or on the next line. Headings are ignored.</span>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="impCheck" type="button">Check against list</button>
+          <button class="btn btn-ghost" id="impClear" type="button">Clear</button>
+        </div>
+        <div id="impResult" aria-live="polite"></div>
+        <div id="impDraft" class="impdraft" hidden>
+          <div class="impsum" id="impSummary"></div>
+          <div class="tablebox">
+            <table class="imptable">
+              <thead><tr><th><input type="checkbox" id="impAll" aria-label="Select all changes"></th><th>Change</th><th>Name</th><th>Phone</th><th>Details</th></tr></thead>
+              <tbody id="impRows"></tbody>
+            </table>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" id="impApply" type="button">Apply selected</button>
+            <button class="btn-link" id="impShowSame" type="button"></button>
+          </div>
+          <p class="hint">A backup of the current data is saved before anything is changed.</p>
+        </div>
+      </div>
     </section>
 
     <section class="panel" data-panel="list" role="tabpanel" hidden>
@@ -453,7 +500,7 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
   }
 
   // ---------- views ----------
-  const VIEWS = ["dashboard", "update", "register", "list"];
+  const VIEWS = ["dashboard", "update", "register", "list", "import"];
   function show(view) {
     if (!VIEWS.includes(view)) view = "dashboard";
     document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
@@ -470,7 +517,7 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
   // Reload quietly when nothing is being typed; otherwise show a banner so no input is lost.
   function typing() {
     if (S.picked) return true;
-    return ["uPhone", "uEmail", "uCurrent", "fName", "fPhone", "fEmail", "xName", "xPhone", "xEmail"].some((id) => $(id).value.trim()) || $("editDlg").open || $("loginDlg").open;
+    return ["impText", "uPhone", "uEmail", "uCurrent", "fName", "fPhone", "fEmail", "xName", "xPhone", "xEmail"].some((id) => $(id).value.trim()) || $("editDlg").open || $("loginDlg").open;
   }
   function checkVersion(v) {
     if (!v) return false;
@@ -517,7 +564,7 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
     countTo($("kList"), s.onList); countTo($("kAdded"), s.added); countTo($("kReg"), s.registered); countTo($("kCheck"), s.check);
     const ul = $("recent"); ul.textContent = "";
     if (!s.recent.length) ul.append(el("li", null, el("span", { class: "dash" }, "No updates yet. Numbers people add will show here.")));
-    const verb = { updated: " updated details", confirmed: " confirmed details", registered: " registered", edited: " was edited by an organiser", removed: " was removed by an organiser" };
+    const verb = { updated: " updated details", confirmed: " confirmed details", registered: " registered", edited: " was edited by an organiser", imported: " was added from an imported list", "import-phone": " got a phone number from an imported list", removed: " was removed by an organiser" };
     countTo($("kConf"), s.confirmed ?? 0);
     for (const r of s.recent) ul.append(el("li", null, el("span", null, r.name + (verb[r.type] || "")), el("span", null, ago(r.at))));
   }
@@ -740,6 +787,7 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
   // ---------- organiser ----------
   function renderAdmin() {
     $("maskNote").hidden = S.admin; $("dlReport").hidden = !S.admin; $("dlText").hidden = !S.admin;
+    $("tabImport").hidden = !S.admin; $("impLocked").hidden = S.admin; $("impBody").hidden = !S.admin;
     $("dlCsv").title = $("dlPdf").title = S.admin ? "Download with full details (organiser)" : "Download the list (mobile and email partly hidden)";
     $("listSub").textContent = S.admin ? "Organiser view: full details, edit and remove. Downloads include full details." : "Search by name, or type a full mobile number or email to check whether it is already registered.";
     $("adminBtn").textContent = S.admin ? "Sign out (organiser)" : "Organiser sign-in";
@@ -828,6 +876,87 @@ dialog.textdlg { width: min(680px, calc(100vw - 32px)); }
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
   $("textClose").addEventListener("click", () => $("textDlg").close());
+
+  // ---------- import list (organisers) ----------
+  const KIND = {
+    attention: ["check", "Needs attention"], add: ["new", "New person"], "phone-update": ["need", "Update phone"],
+    "phone-add": ["done", "Add phone"], same: ["same", "No change"],
+  };
+  const ORDER = ["attention", "add", "phone-update", "phone-add", "same"];
+  const IMP = { draft: null, text: "", on: new Set(), showSame: false };
+  function impRender() {
+    const d = IMP.draft; if (!d) { $("impDraft").hidden = true; return; }
+    show$("impDraft");
+    const s = d.summary, sum = $("impSummary"); sum.textContent = "";
+    const chip = (n, label) => { const c = el("span", { class: "chip" }, el("b", null, String(n)), " " + label); sum.append(c); };
+    chip(s.lines, "names read"); chip(s.add, "new"); chip(s.phoneAdd, "phones to add"); chip(s.phoneUpdate, "phones to update");
+    chip(s.attention, "need attention"); chip(s.same, "no change");
+    const rows = $("impRows"); rows.textContent = "";
+    const items = d.items.slice().sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.line - b.line);
+    for (const it of items) {
+      if (it.kind === "same" && !IMP.showSame) continue;
+      const [cls, label] = KIND[it.kind];
+      const cb = el("input", { type: "checkbox", "aria-label": "Apply this change" });
+      if (it.actionable) { cb.checked = IMP.on.has(it.key); cb.addEventListener("change", () => { cb.checked ? IMP.on.add(it.key) : IMP.on.delete(it.key); tr.classList.toggle("off", !cb.checked); impCount(); }); }
+      else cb.disabled = true;
+      const nameTd = el("td", null, it.name);
+      if (it.existing && it.kind !== "add") nameTd.append(el("span", { class: "match" }, "#" + it.existing.no + " on file"));
+      const phTd = el("td", { class: "mono" });
+      if (it.kind === "phone-update" || (it.kind === "phone-add" && it.phoneOld)) phTd.append(el("span", { class: "old" }, pretty(it.phoneOld)), el("span", { class: "arrow" }, "→"), pretty(it.phone));
+      else if (it.phone) phTd.append(pretty(it.phone));
+      else if (it.phoneRaw) phTd.append(el("span", { class: "old" }, it.phoneRaw));
+      else phTd.append(el("span", { class: "dash" }, "—"));
+      const tr = el("tr", it.actionable && !IMP.on.has(it.key) ? { class: "off" } : null,
+        el("td", null, cb), el("td", null, el("span", { class: "pill " + cls }, label)), nameTd, phTd, el("td", { class: "note" }, it.note || ""));
+      rows.append(tr);
+    }
+    const nSame = d.items.filter((i) => i.kind === "same").length;
+    $("impShowSame").hidden = !nSame;
+    $("impShowSame").textContent = IMP.showSame ? "Hide unchanged names" : "Show " + nSame + " unchanged names";
+    impCount();
+  }
+  function impCount() {
+    const n = IMP.draft ? IMP.draft.items.filter((i) => i.actionable && IMP.on.has(i.key)).length : 0;
+    const all = IMP.draft ? IMP.draft.items.filter((i) => i.actionable).length : 0;
+    $("impApply").textContent = n ? "Apply " + n + " selected change" + (n === 1 ? "" : "s") : "Nothing selected";
+    $("impApply").disabled = !n; delete $("impApply").dataset.armed;
+    $("impAll").checked = n > 0 && n === all; $("impAll").indeterminate = n > 0 && n < all; $("impAll").disabled = !all;
+  }
+  async function impPreview(keepResult) {
+    const text = $("impText").value;
+    if (!keepResult) $("impResult").textContent = "";
+    if (!text.trim()) { $("impResult").append(notice("bad", "Nothing to check", "Paste a list into the box first.")); shake($("impText")); return; }
+    loading($("impCheck"), true);
+    const r = await api("POST", "/api/import/preview", { text }).catch(() => ({ ok: false, data: {} }));
+    loading($("impCheck"), false);
+    if (!r.ok) { $("impResult").append(notice("bad", "Couldn't check the list", r.data.error || "Try again.")); return; }
+    IMP.draft = r.data; IMP.text = text;
+    IMP.on = new Set(r.data.items.filter((i) => i.actionable && i.on).map((i) => i.key));
+    impRender();
+    $("impDraft").scrollIntoView({ block: "start", behavior: motionOk() ? "smooth" : "auto" });
+  }
+  $("impCheck").addEventListener("click", () => impPreview(false));
+  $("impClear").addEventListener("click", () => { $("impText").value = ""; IMP.draft = null; $("impResult").textContent = ""; impRender(); $("impText").focus(); });
+  $("impText").addEventListener("input", () => { if (IMP.draft && $("impText").value !== IMP.text) { IMP.draft = null; impRender(); } });
+  $("impShowSame").addEventListener("click", () => { IMP.showSame = !IMP.showSame; impRender(); });
+  $("impAll").addEventListener("change", () => {
+    const acts = IMP.draft.items.filter((i) => i.actionable);
+    IMP.on = $("impAll").checked ? new Set(acts.map((i) => i.key)) : new Set(); impRender();
+  });
+  $("impApply").addEventListener("click", async () => {
+    const btn = $("impApply"), keys = [...IMP.on];
+    if (!keys.length) return;
+    if (!btn.dataset.armed) { btn.dataset.armed = "1"; btn.textContent = "Confirm: apply " + keys.length + " change" + (keys.length === 1 ? "" : "s"); setTimeout(() => { if (btn.dataset.armed) impCount(); }, 5000); return; }
+    loading(btn, true);
+    const r = await api("POST", "/api/import/apply", { text: IMP.text, accept: keys }).catch(() => ({ ok: false, data: {} }));
+    loading(btn, false);
+    const out = $("impResult"); out.textContent = "";
+    if (!r.ok) { out.append(notice("bad", "Nothing was changed", r.data.error || "Try again.")); return; }
+    const parts = ["added", "phone added", "phone updated"].map((w) => [w, r.data.done.filter((x) => x.what === w).length]).filter(([, n]) => n).map(([w, n]) => n + " " + w);
+    out.append(notice("ok", r.data.applied + " change" + (r.data.applied === 1 ? "" : "s") + " applied", parts.join(" · ") + (r.data.skipped.length ? " · skipped: " + r.data.skipped.map((s) => s.name + " (" + s.reason + ")").join(", ") : "")));
+    await refresh();
+    impPreview(true);   // show what is left
+  });
 
   refresh();
 })();

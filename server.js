@@ -7,6 +7,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { tablePdf } = require("./pdf");
 const { reportIntro } = require("./report");
+const { buildDraft } = require("./import");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -157,10 +158,10 @@ function send(res, code, obj, extra = {}) {
   res.writeHead(code, { "Content-Type": typeof obj === "string" ? "text/plain; charset=utf-8" : "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS, ...extra });
   res.end(body);
 }
-function readJson(req) {
+function readJson(req, max = 16 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on("data", (c) => { size += c.length; if (size > 16 * 1024) { reject(Object.assign(new Error("too large"), { code: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on("data", (c) => { size += c.length; if (size > max) { reject(Object.assign(new Error("too large"), { code: 413 })); req.destroy(); } else chunks.push(c); });
     req.on("end", () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}); } catch { reject(Object.assign(new Error("bad json"), { code: 400 })); } });
     req.on("error", reject);
   });
@@ -335,6 +336,45 @@ async function api(req, res, url) {
     addLog("edited", person, "organiser");
     await save();
     return send(res, 200, { person: adminView(person) });
+  }
+
+  // Import a pasted list: preview a draft of changes, then apply only what the organiser approved.
+  if (m === "POST" && (p === "/api/import/preview" || p === "/api/import/apply")) {
+    if (!admin) return send(res, 401, { error: "Organiser password required." });
+    const b = await readJson(req, 256 * 1024);
+    const text = String(b.text || "");
+    if (!text.trim()) return send(res, 400, { error: "Paste a list first." });
+    const H = { normName, normPhone, phoneOk, phoneStore };
+    const draft = buildDraft(text, db.people, H);
+    if (p === "/api/import/preview") return send(res, 200, draft);
+
+    const accept = new Set(Array.isArray(b.accept) ? b.accept.map(String) : []);
+    const chosen = draft.items.filter((i) => i.actionable && accept.has(i.key));
+    if (!chosen.length) return send(res, 400, { error: "Nothing selected to apply." });
+    // safety copy of the data before any change
+    try {
+      const dir = path.join(DATA_DIR, "backups"); fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "pre-import-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json"), JSON.stringify(db));
+    } catch (e) { return send(res, 500, { error: "Could not make a backup, so nothing was changed." }); }
+    const done = [], skipped = [];
+    for (const it of chosen) {
+      if (it.kind === "add") {
+        const dup = findDup({ name: it.name, phone: it.phone });
+        if (dup.name || dup.phone) { skipped.push({ name: it.name, reason: dup.name ? "name already on the list" : "number already used" }); continue; }
+        const person = { id: crypto.randomUUID(), no: Math.max(0, ...db.people.map((x) => x.no || 0)) + 1, name: cleanName(it.name), phone: it.phone, email: "",
+          source: "list", createdAt: Date.now(), updatedAt: Date.now(), updatedBy: "organiser", confirmedAt: 0 };
+        db.people.push(person); addLog("imported", person, "organiser"); done.push({ name: person.name, what: "added" });
+      } else {
+        const person = it.existing && db.people.find((x) => x.id === it.existing.id);
+        if (!person) { skipped.push({ name: it.name, reason: "no longer on the list" }); continue; }
+        const dup = findDup({ phone: it.phone }, person.id);
+        if (dup.phone) { skipped.push({ name: it.name, reason: "number already used by " + dup.phone.name }); continue; }
+        Object.assign(person, { phone: it.phone, updatedAt: Date.now(), updatedBy: "organiser" });
+        addLog("import-phone", person, "organiser"); done.push({ name: person.name, what: it.kind === "phone-add" ? "phone added" : "phone updated" });
+      }
+    }
+    await save();
+    return send(res, 200, { applied: done.length, done, skipped });
   }
 
   // Plain-text list in the style of the WhatsApp message. Real numbers, so organisers only.
