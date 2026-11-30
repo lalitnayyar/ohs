@@ -6,7 +6,7 @@ ENV NODE_ENV=production \
     DATA_DIR=/app/data
 
 WORKDIR /app
-COPY --chown=node:node server.js pdf.js package.json ./
+COPY --chown=node:node server.js pdf.js report.js package.json ./
 COPY --chown=node:node public ./public
 RUN mkdir -p /app/data /app/seed && chown -R node:node /app
 

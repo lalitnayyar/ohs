@@ -46,40 +46,87 @@ const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) /
 /**
  * columns: [{ title, width, key, color?: (row) => "#rrggbb" }]
  * rows: array of objects
+ * intro (optional, first page only): [{ text, label?, size?, bold?, color?, gap?, band?: "#hex", align?: "center" }]
  */
-function tablePdf({ title, subtitle, columns, rows, footerNote }) {
-  const W = 842, H = 595, M = 36, rowH = 17, size = 9, headH = 20;
-  const top = H - M - 48;               // first table row baseline area
-  const perPage = Math.max(1, Math.floor((top - M - 20) / rowH));
-  const pages = [];
-  for (let i = 0; i < Math.max(rows.length, 1); i += perPage) pages.push(rows.slice(i, i + perPage));
-  const tableW = columns.reduce((a, c) => a + c.width, 0);
+function wrapText(text, firstW, restW, size, bold) {
+  const words = String(text ?? "").split(/\s+/).filter(Boolean);
+  const lines = []; let cur = []; let maxW = firstW;
+  for (const w of words) {
+    const tryLine = cur.concat(w).join(" ");
+    if (cur.length && textWidth(toWinAnsi(tryLine), size, bold) > maxW) { lines.push(cur.join(" ")); cur = [w]; maxW = restW; }
+    else cur.push(w);
+  }
+  if (cur.length || !lines.length) lines.push(cur.join(" "));
+  return lines;
+}
 
-  const streams = pages.map((pageRows, pi) => {
-    const ops = [];
-    const text = (x, y, bytes, sz, bold, color) => ops.push(`BT /${bold ? "F2" : "F1"} ${sz} Tf ${color ? rgb(color) : "0.12 0.17 0.17"} rg ${x.toFixed(1)} ${y.toFixed(1)} Td ${pdfStr(bytes)} Tj ET`);
-    // title block
-    text(M, H - M - 14, toWinAnsi(title), 15, true, "#0f2a2a");
-    text(M, H - M - 30, toWinAnsi(subtitle), 9, false, "#546b69");
-    // header row
-    let y = top;
-    ops.push(`${rgb("#0b7a6e")} rg ${M} ${y - 6} ${tableW} ${headH} re f`);
-    let x = M;
-    for (const c of columns) { text(x + 5, y, fit(c.title, c.width - 10, size, true), size, true, "#ffffff"); x += c.width; }
-    y -= headH;
-    // body rows
-    pageRows.forEach((r, i) => {
-      if (i % 2 === 1) ops.push(`${rgb("#eef3f2")} rg ${M} ${y - 5} ${tableW} ${rowH} re f`);
-      let cx = M;
-      for (const c of columns) {
-        const v = r[c.key];
-        text(cx + 5, y, fit(v, c.width - 10, size, false), size, false, c.color ? c.color(r) : null);
-        cx += c.width;
+function tablePdf({ title, subtitle, columns, rows, footerNote, portrait = false, intro = null, rowH = 17, size = 9 }) {
+  const W = portrait ? 595 : 842, H = portrait ? 842 : 595, M = 36, headH = 20;
+  const tableW = columns.reduce((a, c) => a + c.width, 0);
+  const pages = [];
+  const textOp = (ops) => (x, y, bytes, sz, bold, color) => ops.push(`BT /${bold ? "F2" : "F1"} ${sz} Tf ${color ? rgb(color) : "0.12 0.17 0.17"} rg ${x.toFixed(1)} ${y.toFixed(1)} Td ${pdfStr(bytes)} Tj ET`);
+
+  function drawIntro(ops, y) {
+    const text = textOp(ops), fullW = W - 2 * M;
+    for (const it of intro) {
+      const sz = it.size || 10, bold = !!it.bold, lh = sz * 1.4;
+      y -= it.gap || 0;
+      if (it.band) {
+        const pad = 12, lines = wrapText(it.text, fullW - 2 * pad, fullW - 2 * pad, sz, bold);
+        const h = lines.length * lh + 2 * pad - (lh - sz);
+        ops.push(`${rgb(it.band)} rg ${M} ${(y - h).toFixed(1)} ${fullW} ${h.toFixed(1)} re f`);
+        let ty = y - pad - sz * 0.8;
+        for (const ln of lines) {
+          const b = toWinAnsi(ln), x = it.align === "center" ? M + (fullW - textWidth(b, sz, bold)) / 2 : M + pad;
+          text(x, ty, b, sz, bold, it.color || "#ffffff"); ty -= lh;
+        }
+        y -= h;
+        continue;
       }
-      y -= rowH;
-    });
-    if (!rows.length) text(M + 5, y, toWinAnsi("No participants in this list."), size, false, "#546b69");
-    // footer
+      const label = it.label ? toWinAnsi(it.label + " ") : [];
+      const lw = label.length ? textWidth(label, sz, true) : 0;
+      const lines = wrapText(it.text, fullW - lw, fullW, sz, bold);
+      lines.forEach((ln, i) => {
+        y -= lh;
+        const b = toWinAnsi(ln);
+        let x = it.align === "center" ? M + (fullW - textWidth(b, sz, bold) - (i === 0 ? lw : 0)) / 2 : M;
+        if (i === 0 && label.length) { text(x, y, label, sz, true, it.color); x += lw; }
+        text(x, y, b, sz, bold, it.color);
+      });
+    }
+    return y;
+  }
+
+  let i = 0, first = true;
+  do {
+    const ops = [], text = textOp(ops);
+    let y = H - M;
+    if (first && intro) { y = drawIntro(ops, y) - 14; }
+    else {
+      text(M, y - 14, toWinAnsi(title), 15, true, "#0f2a2a");
+      if (subtitle) text(M, y - 30, toWinAnsi(subtitle), 9, false, "#546b69");
+      y -= 44;
+    }
+    // table header (y = top edge of the header band)
+    ops.push(`${rgb("#0b7a6e")} rg ${M} ${y - headH} ${tableW} ${headH} re f`);
+    let x = M;
+    for (const c of columns) { text(x + 5, y - 14, fit(c.title, c.width - 10, size, true), size, true, "#ffffff"); x += c.width; }
+    let base = y - headH - 12;           // baseline of first body row
+    let n = 0;
+    while (i < rows.length && base >= M + 22) {
+      const r = rows[i];
+      if (n % 2 === 1) ops.push(`${rgb("#eef3f2")} rg ${M} ${(base - 5).toFixed(1)} ${tableW} ${rowH} re f`);
+      let cx = M;
+      for (const c of columns) { text(cx + 5, base, fit(r[c.key], c.width - 10, size, false), size, false, c.color ? c.color(r) : null); cx += c.width; }
+      base -= rowH; i++; n++;
+    }
+    if (!rows.length) text(M + 5, base, toWinAnsi("No participants in this list."), size, false, "#546b69");
+    pages.push(ops);
+    first = false;
+  } while (i < rows.length);
+
+  const streams = pages.map((ops, pi) => {
+    const text = textOp(ops);
     ops.push(`${rgb("#d3dedb")} RG 0.5 w ${M} ${M + 8} m ${W - M} ${M + 8} l S`);
     text(M, M - 4, toWinAnsi(footerNote || ""), 8, false, "#546b69");
     const pg = toWinAnsi(`Page ${pi + 1} of ${pages.length}`);

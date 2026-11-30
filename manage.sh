@@ -271,6 +271,18 @@ cmd_password() {
   dc up -d --force-recreate ohs >/dev/null; wait_healthy || true; ok "Password changed. Organisers must sign in again."
 }
 
+cmd_contact() {
+  need_env; local n p
+  say "Contact shown in the invitation report (\"Please send your details directly to:\")."
+  say "Current: $(env_get REPORT_CONTACT_NAME) $(env_get REPORT_CONTACT_PHONE)"
+  read -rp "Contact name (e.g. Mr. Jay): " n
+  read -rp "Contact phone (e.g. 052-1234567): " p
+  [[ "$n$p" != *"="* ]] || die "Do not use '=' in these values."
+  env_set REPORT_CONTACT_NAME "$n"; env_set REPORT_CONTACT_PHONE "$p"
+  dc up -d --force-recreate ohs >/dev/null; wait_healthy || true
+  ok "Saved. Download the report again to see it."
+}
+
 cmd_config() { need_env; sed -E 's/^(ADMIN_PASSWORD=).*/\1********/' .env; }
 
 # Hostinger's Docker Manager lists Compose projects kept in /docker/<name>.
@@ -353,6 +365,7 @@ Settings
   port [N|auto]       Serve on port N, or pick a free port ($PORT_RANGE_START-$PORT_RANGE_END)
   domain NAME         Switch to HTTPS with this domain (needs ports 80/443)
   config              Show settings (password hidden)
+  contact             Set the contact name and phone shown in the invitation report
   clean               Remove unused Docker images
   version             Show recent code versions
   move-to-docker      Move to /docker/ohs so Hostinger's Docker Manager lists it
@@ -427,7 +440,7 @@ ${c_head}Settings${c_off}
  ${c_num}14${c_off}) Change password, port or domain (all)
  ${c_num}15${c_off}) Change organiser password    ${c_num}16${c_off}) Change port
  ${c_num}17${c_off}) Switch to HTTPS domain       ${c_num}18${c_off}) Show settings
- ${c_num}19${c_off}) Schedule daily backup
+ ${c_num}19${c_off}) Schedule daily backup         ${c_num}25${c_off}) Invitation report contact
 
 ${c_head}Maintenance${c_off}
  ${c_num}20${c_off}) Shell inside the container   ${c_num}21${c_off}) Clean unused Docker images
@@ -450,6 +463,7 @@ EOF
       20) ( cmd_shell ) || true ;;   21) run cmd_clean ;;          22) run cmd_version ;;
       23) ask_yes "Remove the containers? Data in ./data is kept." && run cmd_down ;;
       24) cmd_move ;;
+      25) run cmd_contact ;;
       0|q|Q|exit) exit 0 ;;
       "") ;;
       *) warn "Choose a number from the menu."; sleep 1 ;;
@@ -474,6 +488,7 @@ case "$1" in
   cron) cmd_cron ;;              clean) cmd_clean ;;            version) cmd_version ;;
   port) shift; cmd_port "${1:-auto}" ;;
   move-to-docker) cmd_move ;;
+  contact) cmd_contact ;;
   help|-h|--help) cmd_help ;;
   *) cmd_help; die "Unknown command: $1" ;;
 esac

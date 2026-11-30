@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { tablePdf } = require("./pdf");
+const { reportIntro } = require("./report");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -334,6 +335,30 @@ async function api(req, res, url) {
     addLog("edited", person, "organiser");
     await save();
     return send(res, 200, { person: adminView(person) });
+  }
+
+  // Invitation report: event header + SL No / Full Name / Phone Number. Real numbers, so organisers only.
+  if (m === "GET" && p === "/api/report.pdf") {
+    if (!admin) return send(res, 401, { error: "Sign in as organiser to download the invitation report." });
+    const rows = exportRows(true, String(url.searchParams.get("filter") || "all"))
+      .map((r, i) => ({ sl: i + 1, name: r.name, phone: r.mobile }));
+    const generated = new Date().toLocaleString("en-GB", { timeZone: process.env.TZ || "Asia/Dubai", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const pdf = tablePdf({
+      portrait: true, size: 10, rowH: 19,
+      title: "Occupational Health Screening – World Record Attempt",
+      subtitle: `Registered participants (${rows.length}) · generated ${generated}`,
+      intro: reportIntro({ count: rows.length, generated }),
+      footerNote: "Occupational Health Screening World Record Attempt · RTA and Aster Hospital · Organiser copy, keep private",
+      columns: [
+        { title: "SL No", width: 60, key: "sl" },
+        { title: "Full Name", width: 303, key: "name" },
+        { title: "Phone Number", width: 160, key: "phone" },
+      ],
+      rows,
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="health-screening-invitation-report-${stamp}.pdf"`, "Content-Length": pdf.length, "Cache-Control": "no-store", ...SEC_HEADERS });
+    return res.end(pdf);
   }
 
   // Downloads for everyone: visitors get the same partly hidden details as on screen, organisers get full details.

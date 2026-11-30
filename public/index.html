@@ -114,7 +114,7 @@ input[aria-invalid="true"] { border-color: var(--bad); background: var(--bad-sof
 .ask { margin: 0; font-weight: 600; font-size: 15px; }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .toolbar .search { flex: 1 1 240px; min-width: 0; }
-.dl { display: inline-flex; gap: 8px; }
+.dl { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .dl .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button { appearance: none; border: 0; background: var(--surface); color: var(--muted); font: 500 13px var(--font-body); padding: 8px 12px; cursor: pointer; }
@@ -333,6 +333,7 @@ dialog .panel { padding: 20px; }
         <div class="dl" role="group" aria-label="Download the list">
           <button class="btn btn-ghost" id="dlCsv" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>CSV</button>
           <button class="btn btn-ghost" id="dlPdf" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>PDF</button>
+          <button class="btn btn-ghost" id="dlReport" type="button" hidden title="Invitation header with SL No, Full Name and Phone Number (organisers)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>Invitation report</button>
         </div>
       </div>
       <div id="checkResult" aria-live="polite"></div>
@@ -721,7 +722,7 @@ dialog .panel { padding: 20px; }
 
   // ---------- organiser ----------
   function renderAdmin() {
-    $("maskNote").hidden = S.admin;
+    $("maskNote").hidden = S.admin; $("dlReport").hidden = !S.admin;
     $("dlCsv").title = $("dlPdf").title = S.admin ? "Download with full details (organiser)" : "Download the list (mobile and email partly hidden)";
     $("listSub").textContent = S.admin ? "Organiser view: full details, edit and remove. Downloads include full details." : "Search by name, or type a full mobile number or email to check whether it is already registered.";
     $("adminBtn").textContent = S.admin ? "Sign out (organiser)" : "Organiser sign-in";
@@ -761,11 +762,12 @@ dialog .panel { padding: 20px; }
     loading(btn, true);
     try {
       const h = S.token ? { Authorization: "Bearer " + S.token } : {};
-      const r = await fetch("/api/export." + kind + "?filter=" + encodeURIComponent(S.filter), { headers: h });
+      const path = kind === "report" ? "/api/report.pdf" : "/api/export." + kind;
+      const r = await fetch(path + "?filter=" + encodeURIComponent(S.filter), { headers: h });
       if (!r.ok) { let d = {}; try { d = await r.json(); } catch {} throw new Error(d.error || "Download failed. Try again."); }
       const cd = r.headers.get("Content-Disposition") || "", m = cd.match(/filename="([^"]+)"/);
       const url = URL.createObjectURL(await r.blob());
-      const a = el("a", { href: url, download: m ? m[1] : "participants." + kind }); document.body.append(a); a.click(); a.remove();
+      const a = el("a", { href: url, download: m ? m[1] : "participants." + (kind === "csv" ? "csv" : "pdf") }); document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (err) {
       const box = $("checkResult"); box.textContent = ""; box.append(notice("bad", "Download didn't work", err.message));
@@ -773,6 +775,7 @@ dialog .panel { padding: 20px; }
   }
   $("dlCsv").addEventListener("click", () => download("csv", $("dlCsv")));
   $("dlPdf").addEventListener("click", () => download("pdf", $("dlPdf")));
+  $("dlReport").addEventListener("click", () => download("report", $("dlReport")));
 
   refresh();
 })();
