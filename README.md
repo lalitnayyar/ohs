@@ -12,7 +12,9 @@ No sign-in is needed for participants. To change a mobile number that is already
 ## What you need
 
 - A VPS with Docker and Docker Compose (Hostinger's Docker template has both).
-- For HTTPS: a domain or subdomain with an **A record pointing to the VPS IP**, and ports 80 and 443 free.
+- By default the site runs on a **free port picked automatically** (8100 to 8999), at `http://VPS-IP:PORT`. Ports 80 and 443 are not used. `./manage.sh status` shows the address.
+- If the VPS has a firewall in Hostinger's panel, allow that port there too (`ufw` is opened automatically).
+- Optional HTTPS: a domain with an **A record pointing to the VPS IP**, and ports 80 and 443 free (`./manage.sh domain NAME`).
 
 ## First install
 
@@ -20,7 +22,7 @@ No sign-in is needed for participants. To change a mobile number that is already
 git clone https://github.com/lalitnayyar/ohs.git
 cd ohs
 chmod +x manage.sh
-./manage.sh setup          # choose organiser password, then domain (HTTPS) or a port
+./manage.sh setup          # organiser password; press Enter twice for an automatic free port
 ```
 
 Copy the participant list to the VPS. It is **not** in git because it contains phone numbers. From your PC:
@@ -49,7 +51,9 @@ Then start it:
 | `./manage.sh backup` / `backups` / `restore FILE` | Manage backups in `backups/` |
 | `./manage.sh restart` / `stop` / `start` / `down` | Control the service |
 | `./manage.sh password` | Change the organiser password |
-| `./manage.sh domain ohs.example.com` | Switch to HTTPS on a domain |
+| `./manage.sh port auto` / `port 8150` | Move the site to a free port, or a port you choose |
+| `./manage.sh configure` | Change password, port or domain |
+| `./manage.sh domain ohs.example.com` | Switch to HTTPS on a domain (needs 80/443) |
 | `./manage.sh reset-data` | Erase all changes and reload the participant list |
 | `./manage.sh help` | Every command |
 
